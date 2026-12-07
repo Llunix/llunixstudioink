@@ -104,3 +104,20 @@ test('un tono melocotón sobre papel blanco no se toma por fondo', () => {
   const pal = extractPalette(data, 100, 100, { colors: 3 });
   assert.ok(pal.some((c) => !c.isBackground && deltaE(c.lab, hexToOklab('#e8b48a')) < 2));
 });
+
+test('labelPixels y regionMarks: cada zona recibe su color y un número dentro', async () => {
+  const { labelPixels, regionMarks } = await import('../index.ts');
+  const data = image(200, 100, '#ffffff', [{ hex: '#c4161c', x: 10, y: 10, w: 80, h: 80 }, { hex: '#1d3f9a', x: 110, y: 10, w: 80, h: 80 }]);
+  const pal = extractPalette(data, 200, 100, { colors: 2 });
+  const labels = labelPixels(data, 200, 100, pal);
+  const red = pal.findIndex((c) => deltaE(c.lab, hexToOklab('#c4161c')) < 2);
+  const blue = pal.findIndex((c) => deltaE(c.lab, hexToOklab('#1d3f9a')) < 2);
+  const bg = pal.findIndex((c) => c.isBackground);
+  assert.equal(labels[50 * 200 + 50], red);
+  assert.equal(labels[50 * 200 + 150], blue);
+  assert.equal(labels[5 * 200 + 100], bg);
+  const marks = regionMarks(labels, 200, 100);
+  const mr = marks.find((m) => m.label === red)!;
+  assert.ok(mr.x > 10 && mr.x < 90 && mr.y > 10 && mr.y < 90, JSON.stringify(mr));
+  assert.ok(marks.some((m) => m.label === blue));
+});

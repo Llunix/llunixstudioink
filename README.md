@@ -10,7 +10,8 @@ y la app te dice **qué tintas usar** para cada color, en qué **proporción** (
 
 - **Desde foto** (inicio): sube una foto o diseño. La app saca sus colores principales (número ajustable, ignora el fondo)
   y dibuja **un cap por color** con el relleno dividido por tintas, el % y las gotas de cada una y el color que debería salir.
-  Con «Ajustar» se abre esa mezcla en «Crear mezcla».
+  Con «Ajustar» se abre esa mezcla en «Crear mezcla». «📍 Dónde va» enseña la foto con solo las zonas de ese cap a color,
+  y «Mapa por números» pinta la imagen con colores planos y el número de cap en cada zona.
 - **Crear mezcla**: un deslizador por tinta, en gotas o en %; el cap se llena y el color resultante se ve al momento.
   Si vienes de un cap de la foto, compara con el color de la foto (ΔE).
 

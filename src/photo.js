@@ -1,7 +1,7 @@
 // Pantalla principal: subes una foto o un diseño, la app saca sus colores y,
 // para cada uno, te dice qué tintas usar, en qué proporción y cuántos caps
 // preparar.
-import { extractPalette, sampleAt, findRecipes, apportion } from './engine/index.ts';
+import { extractPalette, sampleAt, findRecipes, apportion, labelPixels, regionMarks, hexToOklab } from './engine/index.ts';
 import { INKS } from './inks.js';
 import { setMix } from './mixer.js';
 import { esc, toast, textOn, matchLabel, DISCLAIMER } from './ui.js';
@@ -36,6 +36,8 @@ const state = {
   removed: new Set(),
   results: new Map(), // hex -> { recipe, parts } | { none: true }
   busy: false,
+  view: 'foto',       // 'foto' | 'mapa' en el panel de la imagen
+  labels: null,       // { key, labels, colors } caché de a qué color va cada píxel
 };
 const saveSettings = () => localStorage.setItem('photo-settings', JSON.stringify({ widthCm: state.widthCm, cap: state.cap, dropsPer10: state.dropsPer10 }));
 
@@ -51,8 +53,12 @@ export function renderPhoto(v) {
         <input type="file" accept="image/*" id="ph-file" hidden></label>
       <p class="muted small">Mejor el diseño original (archivo o dibujo escaneado). Si es una foto, con luz uniforme, sin sombras ni reflejos.</p>
       ${state.img ? `
+        <div class="seg view-seg" role="group" aria-label="Ver">
+          <button type="button" data-ph="view" data-v="foto" aria-pressed="${state.view === 'foto'}">Foto</button>
+          <button type="button" data-ph="view" data-v="mapa" aria-pressed="${state.view === 'mapa'}">Mapa por números</button></div>
         <div class="picker-wrap"><canvas id="ph-canvas" width="${state.img.width}" height="${state.img.height}"></canvas></div>
-        <p class="muted small">Toca la foto para añadir un color que falte.</p>
+        <div class="map-legend" id="ph-legend" ${state.view === 'mapa' ? '' : 'hidden'}></div>
+        <p class="muted small" id="ph-canvas-hint">${state.view === 'mapa' ? 'Cada número es el cap que va en esa zona. Lo gris claro no se pinta.' : 'Toca la foto para añadir un color que falte.'}</p>
 
         <label for="ph-width">Ancho del tatuaje</label>
         <div class="stepper"><button type="button" data-ph="width" data-d="-1" aria-label="Menos ancho">−</button>
@@ -86,7 +92,7 @@ export function renderPhoto(v) {
     </section>
     <section id="ph-results">${resultsHtml()}</section>
   </div>`;
-  if (state.img) drawImage();
+  if (state.img) { drawImage(); renderLegend(); }
 }
 
 const fmt = n => String(n).replace('.', ',');
@@ -180,7 +186,8 @@ function cupHtml(c, i) {
       <span class="pc">${x.pct}%</span><span class="gt">${drops[k]} <small>gota${drops[k] === 1 ? "" : "s"}</small></span></li>`).join('')}</ul>
     <p class="cup-foot small">${p.caps > 1 ? `Mezcla ${p.total} gotas y reparte en ${p.caps} caps` : `${p.total} gotas`}</p>
     <span class="badge ${m.cls}">${m.text}</span>
-    <div class="cup-actions"><button class="btn small-btn" data-ph="tune" data-hex="${c.hex}">🎚️ Ajustar</button>
+    <div class="cup-actions"><button class="btn small-btn primary-soft" data-ph="where" data-hex="${c.hex}">📍 Dónde va</button>
+      <button class="btn small-btn" data-ph="tune" data-hex="${c.hex}">🎚️ Ajustar</button>
       <button class="btn small-btn" data-ph="remove" data-hex="${c.hex}" title="Esta zona no se tatúa (fondo, piel)">🚫 No se pinta</button></div>
   </div>`;
 }
@@ -239,13 +246,122 @@ function colorCard(c) {
 function refreshResults() {
   const box = document.getElementById('ph-results');
   if (box) box.innerHTML = resultsHtml();
+  if (state.view === 'mapa' && state.img) { const cv = document.getElementById('ph-canvas'); if (cv) drawMap(cv, null); }
+  renderLegend();
 }
 
 function drawImage() {
   const canvas = document.getElementById('ph-canvas');
   if (!canvas) return;
-  canvas.getContext('2d').putImageData(new ImageData(state.img.data, state.img.width, state.img.height), 0, 0);
-  canvas.addEventListener('pointerdown', onTap);
+  if (state.view === 'mapa') drawMap(canvas, null);
+  else canvas.getContext('2d').putImageData(new ImageData(state.img.data, state.img.width, state.img.height), 0, 0);
+  if (!canvas.dataset.bound) { canvas.dataset.bound = '1'; canvas.addEventListener('pointerdown', ev => { if (state.view === 'foto') onTap(ev); }); }
+}
+
+// ---------- dónde va cada color ----------
+const NO_PAINT = [233, 230, 226];
+
+/** A qué color (índice en la lista de todos los colores) va cada píxel. Se cachea. */
+function getLabels() {
+  const all = state.palette.concat(state.manual);
+  const key = all.map(c => c.hex + (c.isBackground ? 'b' : '')).join(',');
+  if (state.labels?.key !== key) {
+    const colors = all.map(c => ({ lab: c.lab || hexToOklab(c.hex), isBackground: c.isBackground }));
+    state.labels = { key, all, labels: labelPixels(state.img.data, state.img.width, state.img.height, colors), marks: null };
+  }
+  return state.labels;
+}
+
+/** Número de cap (1, 2, …) de cada color de la lista completa, o 0 si no se pinta. */
+function capNumbers(all) {
+  const vis = visibleColors();
+  return all.map(c => vis.indexOf(c) + 1);
+}
+
+/**
+ * Pinta en `canvas` el mapa por números (colores planos y número de cap en cada
+ * zona) o, con `focusHex`, la foto con solo esa zona a color y el resto apagado.
+ */
+function drawMap(canvas, focusHex, mode = 'mapa') {
+  const { width: w, height: h, data } = state.img;
+  const L = getLabels();
+  const nums = capNumbers(L.all);
+  const rgb = L.all.map(c => { const n = parseInt(c.hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; });
+  const focus = focusHex ? L.all.findIndex(c => c.hex === focusHex) : -1;
+  const out = new ImageData(w, h);
+  const o = out.data;
+  for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+    const l = L.labels[p];
+    o[i + 3] = 255;
+    if (l < 0) { o[i] = o[i + 1] = o[i + 2] = 0; o[i + 3] = 0; continue; }
+    let c;
+    if (focus >= 0) {
+      if (l === focus) c = mode === 'mapa' ? rgb[l] : [data[i], data[i + 1], data[i + 2]];
+      else { const g = (data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11) * 0.28; c = [g, g, g]; }
+    } else c = nums[l] ? rgb[l] : NO_PAINT;
+    o[i] = c[0]; o[i + 1] = c[1]; o[i + 2] = c[2];
+  }
+  const ctx = canvas.getContext('2d');
+  canvas.width = w; canvas.height = h;
+  ctx.putImageData(out, 0, 0);
+  if (focus >= 0 && mode !== 'mapa') return;
+  // Números de cap en cada zona.
+  if (!L.marks) L.marks = regionMarks(L.labels, w, h, Math.max(2, Math.round(Math.max(w, h) / 200)), 20);
+  const shown = canvas.getBoundingClientRect().width || w;
+  const px = w / shown; // píxeles de imagen por píxel de pantalla
+  const r = 13 * px;
+  ctx.font = `700 ${Math.round(15 * px)}px system-ui, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const m of L.marks) {
+    const n = nums[m.label];
+    if (!n || (focus >= 0 && m.label !== focus) || m.size < r * 0.9) continue;
+    ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = 1.5 * px;
+    ctx.beginPath(); ctx.arc(m.x, m.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#111'; ctx.fillText(String(n), m.x, m.y + 0.5 * px);
+  }
+}
+
+/** Leyenda del mapa: número de cap y su color (las zonas finas, como el contorno, no llevan número). */
+function renderLegend() {
+  const box = document.getElementById('ph-legend');
+  if (!box) return;
+  box.hidden = state.view !== 'mapa';
+  box.innerHTML = visibleColors().map((c, i) => `<button type="button" class="legend-item" data-ph="where" data-hex="${c.hex}">
+    <span class="legend-n">${i + 1}</span><span class="dot" style="background:${c.hex}"></span></button>`).join('');
+}
+
+let whereDialog;
+/** Ventana con la foto y solo las zonas de un color resaltadas. */
+function showWhere(hex) {
+  const vis = visibleColors();
+  let idx = vis.findIndex(c => c.hex === hex);
+  if (idx < 0) return;
+  if (!whereDialog) { whereDialog = document.createElement('dialog'); whereDialog.className = 'where'; document.body.appendChild(whereDialog); }
+  let mode = 'foto';
+  const draw = () => {
+    const c = vis[idx], r = state.results.get(c.hex);
+    const share = pct(c);
+    whereDialog.innerHTML = `<div class="where-head"><span class="swatch sq" style="background:${c.hex};width:40px;height:40px"></span>
+        <span class="item-text"><strong>Cap ${idx + 1}</strong><span class="muted small">${share}% del diseño${r?.recipe ? ' · ' + r.parts.map(x => esc(x.name)).join(' + ') : ''}</span></span>
+        <button class="icon-btn" data-w="close" aria-label="Cerrar">✕</button></div>
+      <div class="seg" role="group" style="margin:10px 0"><button type="button" data-w="mode" data-v="foto" aria-pressed="${mode === 'foto'}">Foto</button>
+        <button type="button" data-w="mode" data-v="mapa" aria-pressed="${mode === 'mapa'}">Color plano</button></div>
+      <canvas class="where-canvas"></canvas>
+      <p class="muted small">Lo que está a color es donde va este cap; lo oscuro es el resto.</p>
+      <div class="dialog-actions"><button class="btn" data-w="prev" ${idx === 0 ? 'disabled' : ''}>‹ Anterior</button>
+        <span class="spacer"></span><button class="btn primary" data-w="next" ${idx === vis.length - 1 ? 'disabled' : ''}>Siguiente ›</button></div>`;
+    if (!whereDialog.open) whereDialog.showModal();
+    drawMap(whereDialog.querySelector('canvas'), c.hex, mode);
+  };
+  whereDialog.onclick = e => {
+    if (e.target === whereDialog) return whereDialog.close();
+    const b = e.target.closest('[data-w]'); if (!b) return;
+    if (b.dataset.w === 'close') whereDialog.close();
+    if (b.dataset.w === 'prev' && idx > 0) { idx--; draw(); }
+    if (b.dataset.w === 'next' && idx < vis.length - 1) { idx++; draw(); }
+    if (b.dataset.w === 'mode') { mode = b.dataset.v; draw(); }
+  };
+  draw();
 }
 
 function onTap(ev) {
@@ -358,6 +474,12 @@ document.addEventListener('click', e => {
       state.results = new Map(); computeRecipes(); break;
     case 'bg':
       state.includeBg = !state.includeBg; renderPhoto(view); computeRecipes(); break;
+    case 'where': showWhere(el.dataset.hex); break;
+    case 'view':
+      state.view = el.dataset.v;
+      el.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el));
+      document.getElementById('ph-canvas-hint').textContent = state.view === 'mapa' ? 'Cada número es el cap que va en esa zona. Lo gris claro no se pinta.' : 'Toca la foto para añadir un color que falte.';
+      drawImage(); renderLegend(); break;
     case 'restore':
       if (el.dataset.bg === 'true') { state.includeBg = true; renderPhoto(view); computeRecipes(); }
       else { state.removed.delete(el.dataset.hex); computeRecipes(); }
