@@ -257,3 +257,120 @@ export function sampleAt(data: Uint8ClampedArray | Uint8Array, width: number, he
   // Promedio en lineal (más fiel a cómo se mezcla la luz que promediar sRGB).
   return rgbToHex([linearToSrgb(s0 / n), linearToSrgb(s1 / n), linearToSrgb(s2 / n)]);
 }
+
+/**
+ * Asigna cada píxel de la imagen a uno de `colors` (índice) o -1 si es
+ * transparente. El fondo se reconoce con el mismo modelo que `extractPalette`
+ * (borde de la imagen), no solo por cercanía: así una zona de piel más
+ * iluminada sigue siendo fondo.
+ */
+export function labelPixels(
+  data: Uint8ClampedArray | Uint8Array,
+  width: number,
+  height: number,
+  colors: { lab: Lab; isBackground?: boolean }[],
+): Int16Array {
+  const out = new Int16Array(width * height).fill(-1);
+  if (!colors.length) return out;
+  const bgIdx = colors.findIndex((c) => c.isBackground);
+  const design = colors.map((c, i) => i).filter((i) => i !== bgIdx);
+  // Modelo de fondo con una muestra del borde.
+  let model: ReturnType<typeof backgroundModel> = null;
+  if (bgIdx >= 0) {
+    const border: Lab[] = [];
+    const bw = Math.max(1, Math.round(Math.min(width, height) * 0.03));
+    const step = Math.max(1, Math.floor(Math.sqrt((width * height) / 40000)));
+    for (let y = 0; y < height; y += step) for (let x = 0; x < width; x += step) {
+      if (!(x < bw || y < bw || x >= width - bw || y >= height - bw)) continue;
+      const i = (y * width + x) * 4;
+      if (data[i + 3] >= 128) border.push(linearRgbToOklab([LIN[data[i]], LIN[data[i + 1]], LIN[data[i + 2]]]));
+    }
+    model = backgroundModel(border);
+  }
+  const cache = new Map<number, number>();
+  for (let p = 0, i = 0; p < width * height; p++, i += 4) {
+    if (data[i + 3] < 128) continue;
+    const key = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
+    let lbl = cache.get(key);
+    if (lbl === undefined) {
+      const lab = linearRgbToOklab([LIN[data[i]], LIN[data[i + 1]], LIN[data[i + 2]]]);
+      if (bgIdx >= 0 && (model ? model.test(lab) : false)) lbl = bgIdx;
+      else {
+        let best = Infinity;
+        lbl = bgIdx >= 0 && !design.length ? bgIdx : design[0];
+        for (const j of design) { const d = d2(lab, colors[j].lab); if (d < best) { best = d; lbl = j; } }
+        // Sin modelo, el fondo compite como un color más.
+        if (bgIdx >= 0 && !model && d2(lab, colors[bgIdx].lab) < best) lbl = bgIdx;
+      }
+      cache.set(key, lbl);
+    }
+    out[p] = lbl;
+  }
+  return out;
+}
+
+export interface RegionMark { label: number; x: number; y: number; size: number }
+
+/**
+ * Para «pintar por números»: busca las zonas de cada color (por celdas de
+ * `cell` píxeles) y devuelve un punto bien dentro de cada zona grande, donde
+ * poner su número. `size` es aproximadamente el hueco libre alrededor (px).
+ */
+export function regionMarks(labels: Int16Array, width: number, height: number, cell = 4, minCells = 30): RegionMark[] {
+  const gw = Math.ceil(width / cell), gh = Math.ceil(height / cell);
+  // Etiqueta mayoritaria de cada celda.
+  const grid = new Int16Array(gw * gh).fill(-1);
+  const counts = new Map<number, number>();
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    counts.clear();
+    for (let y = gy * cell; y < Math.min(height, (gy + 1) * cell); y++) for (let x = gx * cell; x < Math.min(width, (gx + 1) * cell); x++) {
+      const l = labels[y * width + x];
+      counts.set(l, (counts.get(l) ?? 0) + 1);
+    }
+    let best = -1, bn = 0;
+    for (const [l, n] of counts) if (n > bn) { bn = n; best = l; }
+    grid[gy * gw + gx] = best;
+  }
+  // Distancia (chamfer) de cada celda al borde de su zona.
+  const dist = new Float32Array(gw * gh);
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+    const i = y * gw + x, l = grid[i];
+    const edge = x === 0 || y === 0 || x === gw - 1 || y === gh - 1;
+    dist[i] = edge ? 1 : Infinity;
+    if (!edge) {
+      if (grid[i - 1] !== l || grid[i - gw] !== l) dist[i] = 1;
+      else dist[i] = Math.min(dist[i - 1] + 1, dist[i - gw] + 1, dist[i - gw - 1] + 1.4, dist[i - gw + 1] + 1.4);
+    }
+  }
+  for (let y = gh - 1; y >= 0; y--) for (let x = gw - 1; x >= 0; x--) {
+    const i = y * gw + x, l = grid[i];
+    if (x < gw - 1) dist[i] = grid[i + 1] !== l ? Math.min(dist[i], 1) : Math.min(dist[i], dist[i + 1] + 1);
+    if (y < gh - 1) {
+      dist[i] = grid[i + gw] !== l ? Math.min(dist[i], 1) : Math.min(dist[i], dist[i + gw] + 1);
+      if (x < gw - 1 && grid[i + gw + 1] === l) dist[i] = Math.min(dist[i], dist[i + gw + 1] + 1.4);
+      if (x > 0 && grid[i + gw - 1] === l) dist[i] = Math.min(dist[i], dist[i + gw - 1] + 1.4);
+    }
+  }
+  // Zonas conectadas: el punto más interior de cada una.
+  const seen = new Uint8Array(gw * gh);
+  const marks: RegionMark[] = [];
+  for (let s = 0; s < gw * gh; s++) {
+    if (seen[s] || grid[s] < 0) continue;
+    const l = grid[s];
+    let n = 0, bi = s;
+    const stack = [s];
+    seen[s] = 1;
+    while (stack.length) {
+      const i = stack.pop()!;
+      n++;
+      if (dist[i] > dist[bi]) bi = i;
+      const x = i % gw, y = (i / gw) | 0;
+      const nb = [x > 0 ? i - 1 : -1, x < gw - 1 ? i + 1 : -1, y > 0 ? i - gw : -1, y < gh - 1 ? i + gw : -1];
+      for (const j of nb) if (j >= 0 && !seen[j] && grid[j] === l) { seen[j] = 1; stack.push(j); }
+    }
+    if (n >= minCells && dist[bi] >= 2) {
+      marks.push({ label: l, x: ((bi % gw) + 0.5) * cell, y: (((bi / gw) | 0) + 0.5) * cell, size: dist[bi] * cell });
+    }
+  }
+  return marks;
+}
