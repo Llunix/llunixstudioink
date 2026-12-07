@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Llunix Studio Ink</title>
+  <meta name="description" content="Planifica colores y mezclas de tinta de tatuaje. Recetas orientativas.">
+  <meta name="theme-color" content="#16131a">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Studio Ink">
+  
+</head>
+<body>
+  <header class="topbar">
+    <h1><img src="/icons/icon.svg" alt="" width="28" height="28"> Llunix Studio Ink</h1>
+    <button class="icon-btn" data-action="open-backup" aria-label="Copia de seguridad">⋯</button>
+  </header>
+
+  <main id="view" tabindex="-1"></main>
+
+  <nav class="tabbar" aria-label="Secciones">
+    <a href="#/tintas" data-tab="tintas"><span aria-hidden="true">🎨</span>Mis tintas</a>
+    <a href="#/receta" data-tab="receta"><span aria-hidden="true">🧪</span>Nueva receta</a>
+    <a href="#/mezclas" data-tab="mezclas"><span aria-hidden="true">📒</span>Mis mezclas</a>
+  </nav>
+
+  <dialog id="dialog"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <noscript>Esta aplicación necesita JavaScript.</noscript>
+  <script type="module" src="/src/app.js"></script>
+</body>
+</html>
