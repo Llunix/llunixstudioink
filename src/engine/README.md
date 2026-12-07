@@ -73,7 +73,11 @@ píxeles del borde: tono dominante normalizado por la claridad (a/L, b/L, para
 aguantar luz desigual) y rango de claridad, con más margen hacia arriba. Los
 píxeles que encajan se apartan (`isBackground`) y no cuentan. Con el resto:
 k-means en OKLab con muchos grupos (semilla fija), unión jerárquica de Ward
-hasta `colors` y unión de grupos casi iguales (ΔE < 4). `sampleAt` promedia un círculo para «tocar» la
+hasta `colors` y unión de grupos casi iguales (ΔE < 4). Como Ward premia el
+área, después se recorre el círculo de tonos en sectores de 30°: si un sector
+tiene píxeles con color (croma ≥ 0,05, al menos 0,3 % del diseño) y ningún color
+elegido lo representa, se añade la media de su mitad más saturada (`vivid`, hasta
+10 extra). El mínimo `minShare` se mide sobre el diseño, sin fondo. `sampleAt` promedia un círculo para «tocar» la
 foto. La pantalla «Desde foto» (`src/photo.js`) pide una receta a `findRecipes`
 para cada color.
 

@@ -121,3 +121,19 @@ test('labelPixels y regionMarks: cada zona recibe su color y un número dentro',
   assert.ok(mr.x > 10 && mr.x < 90 && mr.y > 10 && mr.y < 90, JSON.stringify(mr));
   assert.ok(marks.some((m) => m.label === blue));
 });
+
+test('no pierde tonos vivos pequeños entre grandes zonas grises (acuarela)', () => {
+  // Mucho gris en varios tonos y pequeñas manchas de color claro (≈1 % cada una).
+  const greys = ['#2a2a30', '#55555d', '#80808a', '#aaaab4', '#d0d0d8'];
+  const small = ['#c0ddb4', '#e9e6b9', '#dea18b', '#7fc6c4', '#6e8fbd', '#c46e88'];
+  const rects = greys.map((hex, i) => ({ hex, x: 10 + i * 36, y: 10, w: 34, h: 150 }));
+  small.forEach((hex, i) => rects.push({ hex, x: 10 + i * 30, y: 170, w: 18, h: 18 }));
+  const data = image(200, 200, '#ffffff', rects);
+  const pal = extractPalette(data, 200, 200, { colors: 5 });
+  for (const hex of small) {
+    const near = pal.find((c) => !c.isBackground && deltaE(c.lab, hexToOklab(hex)) < 3);
+    assert.ok(near, `falta ${hex}: ${pal.map((c) => c.hex).join(' ')}`);
+  }
+  // Sin la opción, se queda en los 5 pedidos.
+  assert.ok(extractPalette(data, 200, 200, { colors: 5, vivid: false }).filter((c) => !c.isBackground).length <= 5);
+});
