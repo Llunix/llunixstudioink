@@ -125,6 +125,7 @@ function resultsHtml() {
       <a role="listitem" href="#ph-${c.hex.slice(1)}" data-ph="jump" class="ph-chip" style="background:${c.hex};color:${textOn(c.hex)};flex-grow:${Math.max(4, c.manual ? 4 : pct(c))}">
         ${c.manual ? '✋' : pct(c) + '%'}</a>`).join('')}</div>
     ${capsHtml(cols)}
+    ${skippedHtml()}
     ${summaryHtml(cols)}
     <details class="card more"><summary>Detalle por color</summary>
       <div class="result">${cols.map(colorCard).join('')}</div></details>
@@ -149,6 +150,17 @@ function capsHtml(cols) {
   </section>`;
 }
 
+/** Colores que no se pintan (fondo detectado o marcados a mano), para poder recuperarlos. */
+function skippedHtml() {
+  const all = state.palette.concat(state.manual);
+  const skipped = all.filter(c => state.removed.has(c.hex) || (!state.includeBg && c.isBackground));
+  if (!skipped.length) return '';
+  return `<div class="card skipped"><strong class="small">No se pintan</strong>
+    <span class="muted small">Toca uno para volver a contarlo.</span>
+    <div class="chips">${skipped.map(c => `<button type="button" class="chip" data-ph="restore" data-hex="${c.hex}" data-bg="${c.isBackground}">
+      <span class="dot" style="background:${c.hex}"></span>${c.isBackground ? 'Fondo' : c.hex.toUpperCase()}</button>`).join('')}</div></div>`;
+}
+
 function cupHtml(c, i) {
   const r = state.results.get(c.hex);
   if (!r?.recipe) return `<div class="cup-card"><div class="cup-top"><span class="cup-color" style="background:${c.hex}"></span></div><p class="small">Sin mezcla con tus tintas.</p></div>`;
@@ -160,8 +172,7 @@ function cupHtml(c, i) {
   // Segmentos del relleno: de abajo arriba, la tinta principal abajo.
   const segs = r.parts.map((x, k) => `<div class="seg-ink" style="background:${x.hex};flex-grow:${Math.max(x.pct, 8)}" title="${esc(x.name)} ${x.pct} %"></div>`).join('');
   return `<div class="cup-card">
-    <div class="cup-head"><span class="muted small">Cap ${i + 1}${p.caps > 1 ? ` <strong class="times">×${p.caps}</strong>` : ''}</span>
-      <button class="icon-btn sm" data-ph="remove" data-hex="${c.hex}" aria-label="Quitar este color">✕</button></div>
+    <div class="cup-head"><span class="muted small">Cap ${i + 1}${p.caps > 1 ? ` <strong class="times">×${p.caps}</strong>` : ''}</span></div>
     <div class="cup-top"><span class="cup-color" style="background:${r.recipe.predictedHex}" title="Resultado estimado"></span>
       <span class="cup-ref" style="background:${c.hex}" title="Color de la foto"></span></div>
     <div class="cup" aria-hidden="true"><div class="cup-fill">${segs}</div></div>
@@ -169,7 +180,8 @@ function cupHtml(c, i) {
       <span class="pc">${x.pct}%</span><span class="gt">${drops[k]} <small>gota${drops[k] === 1 ? "" : "s"}</small></span></li>`).join('')}</ul>
     <p class="cup-foot small">${p.caps > 1 ? `Mezcla ${p.total} gotas y reparte en ${p.caps} caps` : `${p.total} gotas`}</p>
     <span class="badge ${m.cls}">${m.text}</span>
-    <button class="btn small-btn" data-ph="tune" data-hex="${c.hex}">🎚️ Ajustar</button>
+    <div class="cup-actions"><button class="btn small-btn" data-ph="tune" data-hex="${c.hex}">🎚️ Ajustar</button>
+      <button class="btn small-btn" data-ph="remove" data-hex="${c.hex}" title="Esta zona no se tatúa (fondo, piel)">🚫 No se pinta</button></div>
   </div>`;
 }
 
@@ -198,7 +210,7 @@ function colorCard(c) {
   const r = state.results.get(c.hex);
   const head = `<div class="row"><span class="swatch sq" style="background:${c.hex}"></span>
     <span class="item-text"><strong>${c.manual ? 'Color añadido' : `Color · ${pct(c)}% del diseño`}</strong><span class="muted small">${c.hex.toUpperCase()}${c.isBackground ? ' · fondo' : ''}</span></span>
-    <span class="spacer"></span><button class="icon-btn" data-ph="remove" data-hex="${c.hex}" aria-label="Quitar este color">✕</button></div>`;
+    <span class="spacer"></span><button class="btn nopaint" data-ph="remove" data-hex="${c.hex}">🚫 No se pinta</button></div>`;
   const id = `ph-${c.hex.slice(1)}`;
   if (!r) return `<article class="card" id="${id}">${head}<p class="muted small">Calculando…</p></article>`;
   if (r.none) return `<article class="card" id="${id}">${head}<p>No se ha encontrado mezcla con tus tintas.</p></article>`;
@@ -346,8 +358,13 @@ document.addEventListener('click', e => {
       state.results = new Map(); computeRecipes(); break;
     case 'bg':
       state.includeBg = !state.includeBg; renderPhoto(view); computeRecipes(); break;
+    case 'restore':
+      if (el.dataset.bg === 'true') { state.includeBg = true; renderPhoto(view); computeRecipes(); }
+      else { state.removed.delete(el.dataset.hex); computeRecipes(); }
+      break;
     case 'remove':
-      state.removed.add(el.dataset.hex); state.manual = state.manual.filter(c => c.hex !== el.dataset.hex); refreshResults(); break;
+      if (state.includeBg && state.palette.find(c => c.hex === el.dataset.hex)?.isBackground) { state.includeBg = false; renderPhoto(view); break; }
+      state.removed.add(el.dataset.hex); refreshResults(); toast('Ese color ya no cuenta'); break;
     case 'tune': {
       const r = state.results.get(el.dataset.hex);
       if (!r?.recipe) return;

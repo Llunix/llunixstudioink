@@ -60,6 +60,50 @@ export function oklabToHex(lab: Lab): string {
 const LIN = new Float64Array(256);
 for (let i = 0; i < 256; i++) LIN[i] = srgbToLinear(i / 255);
 
+function mean(pts: Lab[]): Lab {
+  const m = [0, 0, 0];
+  for (const p of pts) { m[0] += p[0]; m[1] += p[1]; m[2] += p[2]; }
+  return [m[0] / pts.length, m[1] / pts.length, m[2] / pts.length];
+}
+
+function quantile(sorted: number[], q: number): number {
+  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(q * (sorted.length - 1))))];
+}
+
+/** Parte mínima del borde que debe ocupar el fondo para considerarlo fondo. */
+const BG_MIN_BORDER = 0.4;
+
+/**
+ * Modelo del fondo a partir de los píxeles del borde: tono (a, b) dominante con
+ * su dispersión y rango de claridad. Devuelve null si ningún tono domina el borde
+ * (el diseño llega hasta los bordes o no hay fondo uniforme).
+ */
+export function backgroundModel(border: Lab[]): { lab: Lab; test: (p: Lab) => boolean } | null {
+  if (border.length < 20) return null;
+  // Una luz más fuerte o más débil escala a la vez L, a y b (aprox.), así que se
+  // compara el tono normalizado por la claridad: a/L, b/L.
+  const abDist = (p: Lab, c: number[]) => { const L = Math.max(p[0], 0.05); return Math.hypot(p[1] / L - c[0], p[2] / L - c[1]); };
+  // Centro de tono: mediana de a y b, refinada con los píxeles cercanos.
+  const med = (xs: number[]) => quantile(xs.slice().sort((x, y) => x - y), 0.5);
+  const na = (p: Lab) => p[1] / Math.max(p[0], 0.05), nb = (p: Lab) => p[2] / Math.max(p[0], 0.05);
+  let c = [med(border.map(na)), med(border.map(nb))];
+  let inl = border;
+  for (let it = 0; it < 3; it++) {
+    inl = border.filter((p) => abDist(p, c) < 0.05);
+    if (inl.length < border.length * BG_MIN_BORDER) return null;
+    c = [med(inl.map(na)), med(inl.map(nb))];
+  }
+  const d = inl.map((p) => abDist(p, c)).sort((x, y) => x - y);
+  const tolAB = Math.min(0.03, Math.max(0.022, quantile(d, 0.9) * 1.4));
+  const Ls = inl.map((p) => p[0]).sort((x, y) => x - y);
+  // Más margen hacia arriba: el centro de una foto suele estar más iluminado que el borde.
+  const lo = quantile(Ls, 0.02) - 0.05, hi = quantile(Ls, 0.98) + 0.12;
+  return {
+    lab: mean(inl),
+    test: (p: Lab) => p[0] >= lo && p[0] <= hi && abDist(p, c) < tolAB,
+  };
+}
+
 function d2(a: Lab, b: Lab): number {
   return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
 }
@@ -137,41 +181,40 @@ export function extractPalette(
   }
   if (!pts.length) return [];
 
-  // 2) Primero muchos grupos pequeños (k-means), luego se unen los más parecidos
+  // 2) Fondo (papel, piel sintética, piel): se modela con los píxeles del borde.
+  //    Con luz desigual el fondo cambia sobre todo de claridad, poco de tono; así
+  //    que se mira su tono (a, b) y un rango de claridad. Los píxeles que encajan
+  //    se apartan antes de buscar colores: no se pintan y no cuentan.
+  const bgModel = backgroundModel(pts.filter((_, i) => onBorder[i]));
+  const design: Lab[] = [];
+  const bgPts: Lab[] = [];
+  for (const p of pts) (bgModel && bgModel.test(p) ? bgPts : design).push(p);
+
+  // 3) Primero muchos grupos pequeños (k-means), luego se unen los más parecidos
   //    (criterio de Ward) hasta quedarnos con los pedidos. Así un color pequeño
   //    pero distinto (un acento, el contorno) no se pierde dentro de uno grande.
   const rand = rng(12345);
-  const k0 = Math.min(pts.length, Math.max(k * 3, 12), 36);
-  const centers = kmeansPP(pts, k0, rand);
-  const assign = lloyd(pts, centers);
-
-  let groups = centers.map((lab) => ({ lab, n: 0, border: 0 }));
-  for (let i = 0; i < pts.length; i++) {
-    groups[assign[i]].n++;
-    if (onBorder[i]) groups[assign[i]].border++;
+  type Group = { lab: Lab; n: number };
+  let groups: Group[] = [];
+  if (design.length) {
+    const k0 = Math.min(design.length, Math.max(k * 3, 12), 36);
+    const centers = kmeansPP(design, k0, rand);
+    const assign = lloyd(design, centers);
+    groups = centers.map((lab) => ({ lab, n: 0 }));
+    for (let i = 0; i < design.length; i++) groups[assign[i]].n++;
+    groups = groups.filter((g) => g.n > 0);
   }
-  groups = groups.filter((g) => g.n > 0);
-
-  // 3) Fondo: si un grupo ocupa más del 60 % del borde, se aparta y no cuenta
-  //    entre los colores pedidos.
-  const borderTotal = onBorder.filter(Boolean).length;
-  let bg: (typeof groups)[number] | null = null;
-  if (borderTotal) {
-    const top = groups.reduce((bi, g, i) => (g.border > groups[bi].border ? i : bi), 0);
-    if (groups[top].border / borderTotal > 0.6) bg = groups.splice(top, 1)[0];
-  }
-
-  const mergeInto = (a: (typeof groups)[number], b: (typeof groups)[number]) => {
+  const mergeInto = (a: Group, b: Group) => {
     const n = a.n + b.n;
     a.lab = [0, 1, 2].map((c) => (a.lab[c] * a.n + b.lab[c] * b.n) / n) as Lab;
     a.n = n;
-    a.border += b.border;
   };
-  // Grupos casi iguales al fondo (sombras del papel, bordes) se suman al fondo.
-  if (bg) {
-    for (let i = groups.length - 1; i >= 0; i--) {
-      if (deltaE(groups[i].lab, bg.lab) < mergeBelow * 2) mergeInto(bg, groups.splice(i, 1)[0]);
-    }
+
+  let bg: Group | null = null;
+  if (bgPts.length) {
+    bg = { lab: mean(bgPts), n: bgPts.length };
+    // Grupos cuyo color medio también es fondo (bordes suaves, grano) se suman a él.
+    for (let i = groups.length - 1; i >= 0; i--) if (bgModel!.test(groups[i].lab)) mergeInto(bg, groups.splice(i, 1)[0]);
   }
 
   // 4) Unión jerárquica: siempre el par cuyo coste de Ward es menor. Se sigue

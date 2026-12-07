@@ -63,3 +63,44 @@ test('sampleAt promedia el círculo tocado', () => {
   const data = image(30, 30, '#1d3f9a', []);
   assert.equal(sampleAt(data, 30, 30, 15, 15, 4), '#1d3f9a');
 });
+
+/** Fondo tipo piel sintética con luz desigual (centro más claro) y grano. */
+function skinPhoto(w: number, h: number) {
+  const data = new Uint8ClampedArray(w * h * 4);
+  let seed = 7;
+  const noise = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff - 0.5) * 14;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const t = (x / w) * 0.6 + (y / h) * 0.4;
+    const v = 1 - 0.5 * (((x - w / 2) / (w / 2)) ** 2 + ((y - h / 2) / (h / 2)) ** 2) / 2;
+    const i = (y * w + x) * 4;
+    data[i] = (240 - 60 * t) * v + noise(); data[i + 1] = (215 - 70 * t) * v + noise(); data[i + 2] = (190 - 70 * t) * v + noise(); data[i + 3] = 255;
+  }
+  const rect = (hex: string, x0: number, y0: number, rw: number, rh: number) => {
+    const [r, g, b] = hexToRgb(hex).map((v) => Math.round(v * 255));
+    for (let y = y0; y < y0 + rh; y++) for (let x = x0; x < x0 + rw; x++) { const i = (y * w + x) * 4; data[i] = r; data[i + 1] = g; data[i + 2] = b; }
+  };
+  rect('#c42032', 30, 40, 50, 50);
+  rect('#2f7d3a', 110, 40, 60, 30);
+  rect('#e8b48a', 110, 100, 30, 30); // tono piel pintado: no es fondo
+  rect('#111111', 0, 140, 40, 20);   // toca el borde
+  return data;
+}
+
+test('piel sintética con luz desigual: todo el fondo es fondo y no se come los colores', () => {
+  const w = 200, h = 160;
+  const pal = extractPalette(skinPhoto(w, h), w, h, { colors: 6 });
+  const bg = pal.filter((c) => c.isBackground);
+  assert.equal(bg.length, 1);
+  assert.ok(bg[0].share > 0.7, `fondo ${bg[0].share}`);
+  for (const hex of ['#c42032', '#2f7d3a', '#e8b48a', '#111111']) {
+    assert.ok(pal.some((c) => !c.isBackground && deltaE(c.lab, hexToOklab(hex)) < 4), `falta ${hex}: ${pal.map((c) => c.hex).join(' ')}`);
+  }
+  // Ningún color del diseño es un trozo del fondo.
+  assert.ok(pal.filter((c) => !c.isBackground).every((c) => c.share < 0.2));
+});
+
+test('un tono melocotón sobre papel blanco no se toma por fondo', () => {
+  const data = image(100, 100, '#fbf9f4', [{ hex: '#e8b48a', x: 30, y: 30, w: 40, h: 40 }]);
+  const pal = extractPalette(data, 100, 100, { colors: 3 });
+  assert.ok(pal.some((c) => !c.isBackground && deltaE(c.lab, hexToOklab('#e8b48a')) < 2));
+});

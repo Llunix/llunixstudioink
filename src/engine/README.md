@@ -68,10 +68,12 @@ node src/engine/demo.ts '#e08a3c'        # ejemplo por consola
 ## Paleta desde una imagen (`palette.ts`)
 
 `extractPalette(rgba, ancho, alto, { colors })` saca los colores principales de
-una foto o diseño: k-means en OKLab con muchos grupos (semilla fija, misma foto
-→ misma paleta), unión jerárquica de Ward hasta `colors` y unión de grupos casi
-iguales (ΔE < 4). El grupo que domina el borde se marca como `isBackground` y no
-cuenta entre los colores pedidos. `sampleAt` promedia un círculo para «tocar» la
+una foto o diseño. Primero modela el **fondo** (papel, piel sintética) con los
+píxeles del borde: tono dominante normalizado por la claridad (a/L, b/L, para
+aguantar luz desigual) y rango de claridad, con más margen hacia arriba. Los
+píxeles que encajan se apartan (`isBackground`) y no cuentan. Con el resto:
+k-means en OKLab con muchos grupos (semilla fija), unión jerárquica de Ward
+hasta `colors` y unión de grupos casi iguales (ΔE < 4). `sampleAt` promedia un círculo para «tocar» la
 foto. La pantalla «Desde foto» (`src/photo.js`) pide una receta a `findRecipes`
 para cada color.
 

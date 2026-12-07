@@ -216,3 +216,8 @@ input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 
   .mx-circle { width: 120px; height: 120px; }
   .cup-big { margin-top: 0; } .cup-big .cup { width: 100px; height: 120px; }
 }
+.btn.nopaint { min-height: 36px; padding: 2px 10px; font-size: .82rem; }
+.skipped { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.skipped .chips { width: 100%; }
+.cup-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
+.cup-actions .small-btn { margin-top: 4px; }
