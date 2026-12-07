@@ -92,3 +92,19 @@ test('calibración: recupera una tinta más fuerte de lo normal', () => {
   const s = (id: string) => res.inks.find((i) => i.id === id)!.strength!;
   assert.ok(s('rojo') / s('blanco') > 1.4 && s('rojo') / s('amarillo') > 1.4, JSON.stringify(res.inks));
 });
+test('pasteles muy claros: mezcla grande con poquito color, no blanco solo', async () => {
+  const { findRecipes, deltaE, hexToOklab } = await import('../index.ts');
+  const inks = [
+    { id: 'blanco', name: 'Blanco', hex: '#f4f2ec' }, { id: 'negro', name: 'Negro', hex: '#151515' },
+    { id: 'rojo', name: 'Rojo', hex: '#c8102e' }, { id: 'amarillo', name: 'Amarillo', hex: '#ffcc00' },
+    { id: 'azul', name: 'Azul', hex: '#1f3f99' }, { id: 'verde', name: 'Verde', hex: '#118a4a' },
+  ];
+  for (const hex of ['#e8e3b4', '#bee2b3']) {
+    const r = findRecipes(hex, inks, { alternatives: 1 }).recipes[0];
+    assert.ok(r.components.length > 1, `${hex}: ${r.components.map((c) => c.name).join(', ')}`);
+    assert.ok(r.totalDrops > 40, `${hex}: ${r.totalDrops} gotas`);
+    assert.ok(deltaE(hexToOklab(r.predictedHex), hexToOklab(hex)) < 4);
+  }
+  // Un color intenso sigue con una mezcla pequeña.
+  assert.ok(findRecipes('#c43030', inks, { alternatives: 1 }).recipes[0].totalDrops <= 40);
+});
