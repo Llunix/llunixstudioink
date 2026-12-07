@@ -1,20 +1,25 @@
 # Llunix Studio Ink
 
-Prototipo de aplicación web instalable (PWA) en español para tatuadores: guarda tus tintas, elige un color de referencia,
-obtén una **receta orientativa** en porcentajes y gotas, y calibra tus mezclas con pruebas en piel sintética.
+Prototipo de aplicación web instalable (PWA) en español para tatuadores. Todo parte de una imagen: subes una foto o un diseño
+y la app te dice **qué tintas usar** para cada color, en qué **proporción** (% y gotas) y **cuántos caps** preparar.
 
-> ⚠️ **Las recetas son aproximadas.** Se calculan a partir del color de muestra de cada tinta. El resultado real depende de los
+> ⚠️ **Las recetas y cantidades son aproximadas.** Se calculan a partir del color de muestra de cada tinta. El resultado real depende de los
 > pigmentos, la marca, la dilución, la piel y la técnica. Prueba siempre en piel sintética antes de tatuar.
 
 ## Pantallas
 
-- **Mis tintas**: añade, edita y borra tintas (nombre, marca, color de muestra, notas). El color se puede tomar de una foto.
-  Si empiezas de cero, puedes cargar 8 tintas genéricas de ejemplo.
-- **Nueva receta**: elige el color objetivo (selector, código o foto), el máximo de tintas (1–3), las gotas totales y qué tintas usar.
-  La app propone hasta 3 opciones con el color estimado, la diferencia ΔE y el reparto en % y gotas.
-- **Mis mezclas**: guarda recetas, ajusta las gotas totales, registra pruebas en piel sintética (color obtenido, estado, técnica, notas)
-  y pide una **receta corregida** que compense la desviación de la última prueba. Las correcciones se guardan como nuevas versiones.
-- **Copia de seguridad** (menú ⋯): exporta e importa todos los datos en un archivo `.json`.
+- **Foto y mezclas** (inicio): sube una foto o diseño. La app saca sus colores principales (número ajustable, ignora el fondo),
+  y para cada uno da la mezcla con tus tintas, el color estimado, la diferencia ΔE, las gotas de cada tinta y los caps a preparar.
+  Un resumen arriba lista todas las tintas que vas a usar y el total de caps. Toca la foto para añadir un color que falte.
+- **Mis tintas**: las tintas que tienes (nombre, marca, color de muestra, notas); son las que usa el cálculo. El color se puede
+  tomar de una foto. Si empiezas de cero, puedes cargar 8 tintas genéricas de ejemplo.
+- **Copia de seguridad** (menú ⋯): exporta e importa las tintas en un archivo `.json`.
+
+### Cantidades (suposiciones ajustables)
+
+Ancho del tatuaje en cm (el alto sale de la proporción de la imagen) × lo que ocupa cada color → área. Consumo de partida:
+5 gotas por cada 10 cm² más un 30 % de margen (se cambia en «Ajustes del cálculo»). Caps: pequeño ≈ 8 gotas, mediano ≈ 15,
+grande ≈ 25 (1 gota ≈ 0,05 ml). Si la mezcla lleva varias tintas, se prepara un mínimo de gotas para respetar la proporción.
 
 ## Datos
 
