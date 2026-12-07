@@ -1,50 +1,94 @@
-// Pantalla «Desde foto»: carga una imagen, saca sus colores principales y
-// propone una mezcla para cada uno con las tintas guardadas.
-import { extractPalette, sampleAt, findRecipes } from './engine/index.ts';
+// Pantalla principal: subes una foto o un diseño, la app saca sus colores y,
+// para cada uno, te dice qué tintas usar, en qué proporción y cuántos caps
+// preparar.
+import { extractPalette, sampleAt, findRecipes, apportion } from './engine/index.ts';
+import { db } from './db.js';
+import { esc, toast, textOn, matchLabel, DISCLAIMER } from './ui.js';
 
 const MAX_SIDE = 800; // se reduce la foto para analizarla rápido en móvil
 
+/*
+ * SUPOSICIONES del cálculo de cantidades (orientativas, ajustables en «Ajustes del cálculo»):
+ * - 1 gota ≈ 0,05 ml.
+ * - Capacidad útil de un cap: pequeño ≈ 8 gotas, mediano ≈ 15, grande ≈ 25.
+ * - Consumo: unas 5 gotas por cada 10 cm² de color relleno, más un 30 % de margen.
+ */
+const CAPS = {
+  s: { label: 'Pequeño', drops: 8 },
+  m: { label: 'Mediano', drops: 15 },
+  l: { label: 'Grande', drops: 25 },
+};
+const MARGIN = 1.3;
+
+const saved = JSON.parse(localStorage.getItem('photo-settings') || '{}');
 const state = {
-  name: '',          // nombre del archivo
-  img: null,         // { data, width, height, url }
+  name: '',
+  img: null,          // { data, width, height }
   colors: 8,
   maxInks: 3,
   includeBg: false,
-  palette: [],       // [{ hex, share, isBackground, manual }]
-  manual: [],        // colores añadidos tocando la foto
+  widthCm: saved.widthCm ?? 10,
+  cap: saved.cap ?? 'm',
+  dropsPer10: saved.dropsPer10 ?? 5,
+  palette: [],
+  manual: [],
   removed: new Set(),
   results: new Map(), // hex -> { recipe, parts } | { none: true }
   busy: false,
 };
+const saveSettings = () => localStorage.setItem('photo-settings', JSON.stringify({ widthCm: state.widthCm, cap: state.cap, dropsPer10: state.dropsPer10 }));
 
-let h; // utilidades de app.js
+let view;
 
-export function initPhoto(helpers) { h = helpers; }
-
-export async function renderPhoto(view) {
-  const inks = await h.db.all('inks');
+export async function renderPhoto(v) {
+  view = v;
+  const inks = await db.all('inks');
   if (!inks.length) {
-    view.innerHTML = `<h2>Mezclas desde una foto</h2>${h.DISCLAIMER}<div class="card empty"><div class="big-emoji">📷</div>
-      <p>Primero guarda las tintas que tienes: las mezclas se calculan con ellas.</p><a class="btn primary" href="#/tintas">Ir a Mis tintas</a></div>`;
+    view.innerHTML = `<h2>Mezclas desde una foto</h2>
+      <div class="card empty"><div class="big-emoji">🎨</div>
+      <p>Para calcular las mezclas, la app necesita saber qué tintas tienes.</p>
+      <a class="btn primary" href="#/tintas">Añadir mis tintas</a></div>`;
     return;
   }
-  view.innerHTML = `<h2>Mezclas desde una foto</h2>${h.DISCLAIMER}
+  const heightCm = state.img ? Math.round(state.widthCm * state.img.height / state.img.width * 10) / 10 : null;
+  view.innerHTML = `<h2>Mezclas desde una foto</h2>${DISCLAIMER}
   <div class="layout-2">
     <section class="card">
-      <label class="btn primary block photo-pick">📷 ${state.img ? 'Cambiar foto' : 'Elegir o hacer una foto'}
+      <label class="btn primary block photo-pick">📷 ${state.img ? 'Cambiar foto' : 'Subir foto o diseño'}
         <input type="file" accept="image/*" id="ph-file" hidden></label>
       <p class="muted small">Mejor el diseño original (archivo o dibujo escaneado). Si es una foto, con luz uniforme, sin sombras ni reflejos.</p>
       ${state.img ? `
-        <div class="picker-wrap" id="ph-wrap"><canvas id="ph-canvas" width="${state.img.width}" height="${state.img.height}"></canvas></div>
+        <div class="picker-wrap"><canvas id="ph-canvas" width="${state.img.width}" height="${state.img.height}"></canvas></div>
         <p class="muted small">Toca la foto para añadir un color que falte.</p>
+
+        <label for="ph-width">Ancho del tatuaje</label>
+        <div class="stepper"><button type="button" data-ph="width" data-d="-1" aria-label="Menos ancho">−</button>
+          <input type="number" id="ph-width" min="1" max="200" step="0.5" value="${state.widthCm}" inputmode="decimal" aria-label="Ancho en centímetros">
+          <button type="button" data-ph="width" data-d="1" aria-label="Más ancho">＋</button><span class="muted">cm</span></div>
+        <p class="muted small" id="ph-size">≈ ${fmt(state.widthCm)} × ${fmt(heightCm)} cm</p>
+
+        <label>Tamaño de cap</label>
+        <div class="seg" role="group" aria-label="Tamaño de cap">${Object.entries(CAPS).map(([k, c]) => `<button type="button" data-ph="cap" data-k="${k}" aria-pressed="${state.cap === k}">${c.label}</button>`).join('')}</div>
+
         <label>Número de colores</label>
         <div class="stepper"><button type="button" data-ph="colors" data-d="-1" aria-label="Menos colores">−</button>
           <input type="number" id="ph-colors" min="2" max="12" value="${state.colors}" inputmode="numeric" aria-label="Número de colores">
           <button type="button" data-ph="colors" data-d="1" aria-label="Más colores">＋</button></div>
+
         <label>Máximo de tintas por mezcla</label>
         <div class="seg" role="group" aria-label="Máximo de tintas">${[1, 2, 3].map(n => `<button type="button" data-ph="max" data-n="${n}" aria-pressed="${state.maxInks === n}">${n}</button>`).join('')}</div>
+
         <label>Fondo</label>
-        <button type="button" class="chip" data-ph="bg" aria-pressed="${state.includeBg}"><span class="dot" style="background:${bgHex() || '#fff'}"></span>${state.includeBg ? 'Incluir el color de fondo' : 'Ignorar el color de fondo'}</button>`
+        <button type="button" class="chip" data-ph="bg" aria-pressed="${state.includeBg}"><span class="dot" style="background:${bgHex() || '#fff'}"></span>${state.includeBg ? 'Contando el color de fondo' : 'Sin contar el fondo'}</button>
+
+        <details class="settings"><summary>Ajustes del cálculo</summary>
+          <label for="ph-cons">Consumo: gotas por cada 10 cm² de color</label>
+          <div class="stepper"><button type="button" data-ph="cons" data-d="-1" aria-label="Menos consumo">−</button>
+            <input type="number" id="ph-cons" min="1" max="50" value="${state.dropsPer10}" inputmode="numeric" aria-label="Gotas por 10 cm²">
+            <button type="button" data-ph="cons" data-d="1" aria-label="Más consumo">＋</button></div>
+          <p class="muted small">Estimación de partida (1 gota ≈ 0,05 ml, +30 % de margen). Caps: pequeño ≈ ${CAPS.s.drops} gotas, mediano ≈ ${CAPS.m.drops}, grande ≈ ${CAPS.l.drops}.
+          Ajusta el consumo según tu técnica y lo que te sobre o falte.</p>
+        </details>`
       : ''}
     </section>
     <section id="ph-results">${resultsHtml()}</section>
@@ -52,6 +96,7 @@ export async function renderPhoto(view) {
   if (state.img) drawImage();
 }
 
+const fmt = n => String(n).replace('.', ',');
 function bgHex() { return state.palette.find(c => c.isBackground)?.hex; }
 
 function visibleColors() {
@@ -59,41 +104,97 @@ function visibleColors() {
     .filter(c => !state.removed.has(c.hex) && (state.includeBg || !c.isBackground));
 }
 
-// Proporción respecto a los colores mostrados (sin el fondo si se ignora).
+// Proporción respecto a los colores mostrados.
 function pct(c) {
   const tot = visibleColors().reduce((a, x) => a + (x.share || 0), 0) || 1;
   return Math.max(1, Math.round((c.share / tot) * 100));
 }
 
+/** Cantidades para un color: gotas a preparar de cada tinta y número de caps. */
+function plan(c, r) {
+  const cap = CAPS[state.cap];
+  const areaCm2 = c.share * state.widthCm * (state.widthCm * state.img.height / state.img.width);
+  const needed = Math.max(2, Math.ceil(areaCm2 / 10 * state.dropsPer10 * MARGIN));
+  // Con varias tintas, hace falta un mínimo de gotas para respetar la proporción.
+  const minForRatio = r.recipe.components.length > 1 ? r.recipe.totalDrops : 1;
+  const total = Math.max(needed, minForRatio);
+  const caps = Math.max(1, Math.ceil(total / cap.drops));
+  const drops = apportion(r.parts.map(p => p.pct), total);
+  return { areaCm2, needed, total, caps, drops, extra: total > needed };
+}
+
 function resultsHtml() {
-  if (!state.img) return '<div class="card empty"><div class="big-emoji">🖼️</div><p class="muted">Elige una foto o un diseño y verás sus colores principales con una mezcla orientativa para cada uno.</p></div>';
+  if (!state.img) return `<div class="card empty"><div class="big-emoji">🖼️</div>
+    <p class="muted">Sube una foto o un diseño. Verás sus colores y, para cada uno, qué tintas mezclar, en qué proporción y cuántos caps preparar.</p></div>`;
   const cols = visibleColors();
   if (!cols.length) return '<p class="muted">No hay colores. Sube el número de colores o toca la foto para añadir uno.</p>';
   return `<div class="ph-strip" role="list" aria-label="Paleta de la foto">${cols.map(c => `
-      <a role="listitem" href="#ph-${c.hex.slice(1)}" data-ph="jump" class="ph-chip" style="background:${c.hex};color:${h.textOn(c.hex)};flex-grow:${Math.max(4, Math.round((c.share || 0.03) * 100))}">
+      <a role="listitem" href="#ph-${c.hex.slice(1)}" data-ph="jump" class="ph-chip" style="background:${c.hex};color:${textOn(c.hex)};flex-grow:${Math.max(4, c.manual ? 4 : pct(c))}">
         ${c.manual ? '✋' : pct(c) + '%'}</a>`).join('')}</div>
-    ${state.busy ? '<p class="muted">Calculando mezclas…</p>' : ''}
+    ${summaryHtml(cols)}
     <div class="result">${cols.map(colorCard).join('')}</div>
     <p class="muted small">ΔE mide la diferencia entre el color de la foto y la mezcla estimada: por debajo de 2 casi no se nota; por encima de 10 es claramente distinto.
-    El porcentaje de cada color es cuánto ocupa en el diseño (sin el fondo, salvo que lo incluyas): sirve para calcular cuánta mezcla preparar.</p>`;
+    Las cantidades salen del tamaño del tatuaje y de cuánto ocupa cada color; son una estimación con margen.</p>`;
+}
+
+function summaryHtml(cols) {
+  const ready = cols.filter(c => state.results.get(c.hex)?.recipe);
+  if (state.busy || ready.length < cols.length) return '<div class="card"><p class="muted" style="margin:0">Calculando mezclas…</p></div>';
+  const cap = CAPS[state.cap];
+  const inks = new Map(); // inkId -> { name, hex, drops, colors }
+  let caps = 0;
+  for (const c of ready) {
+    const r = state.results.get(c.hex), p = plan(c, r);
+    caps += p.caps;
+    r.parts.forEach((part, i) => {
+      const e = inks.get(part.inkId) || { name: part.name, brand: part.brand, hex: part.hex, drops: 0, colors: [] };
+      e.drops += p.drops[i]; e.colors.push(c.hex); inks.set(part.inkId, e);
+    });
+  }
+  const far = ready.filter(c => state.results.get(c.hex).recipe.deltaE >= 10).length;
+  const list = [...inks.values()].sort((a, b) => b.drops - a.drops);
+  return `<article class="card summary">
+    <h3 style="margin-top:0">Para este diseño</h3>
+    <div class="kpis"><div><strong>${cols.length}</strong><span>colores</span></div>
+      <div><strong>${caps}</strong><span>caps ${cap.label.toLowerCase()}${caps === 1 ? '' : 's'}</span></div>
+      <div><strong>${list.length}</strong><span>tinta${list.length === 1 ? '' : 's'}</span></div></div>
+    <h4>Tintas que vas a usar</h4>
+    <table class="recipe"><thead><tr><th>Tinta</th><th class="num">Gotas</th><th>En los colores</th></tr></thead><tbody>
+      ${list.map(i => `<tr><td><span class="dot" style="background:${i.hex}"></span>${esc(i.name)}${i.brand ? ` <span class="muted small">${esc(i.brand)}</span>` : ''}</td>
+        <td class="num">${i.drops}</td><td>${i.colors.map(h => `<span class="dot sm" style="background:${h}" title="${h}"></span>`).join('')}</td></tr>`).join('')}
+    </tbody></table>
+    ${far ? `<p class="small">⚠️ ${far} color${far === 1 ? '' : 'es'} queda${far === 1 ? '' : 'n'} lejos con tus tintas: te faltaría una tinta de un tono más cercano.</p>` : ''}
+  </article>`;
 }
 
 function colorCard(c) {
   const r = state.results.get(c.hex);
   const head = `<div class="row"><span class="swatch sq" style="background:${c.hex}"></span>
-    <span class="item-text"><strong>${c.hex.toUpperCase()}</strong><span class="muted small">${c.manual ? 'Añadido a mano' : `Ocupa ~${pct(c)}% ${state.includeBg ? 'de la imagen' : 'del diseño'}`}${c.isBackground ? ' · fondo' : ''}</span></span>
+    <span class="item-text"><strong>${c.manual ? 'Color añadido' : `Color · ${pct(c)}% del diseño`}</strong><span class="muted small">${c.hex.toUpperCase()}${c.isBackground ? ' · fondo' : ''}</span></span>
     <span class="spacer"></span><button class="icon-btn" data-ph="remove" data-hex="${c.hex}" aria-label="Quitar este color">✕</button></div>`;
-  if (!r) return `<article class="card" id="ph-${c.hex.slice(1)}">${head}<p class="muted small">Calculando…</p></article>`;
-  if (r.none) return `<article class="card" id="ph-${c.hex.slice(1)}">${head}<p>No se ha encontrado mezcla con tus tintas.</p></article>`;
-  const m = h.matchLabel(r.recipe.deltaE);
-  return `<article class="card" id="ph-${c.hex.slice(1)}">${head}
+  const id = `ph-${c.hex.slice(1)}`;
+  if (!r) return `<article class="card" id="${id}">${head}<p class="muted small">Calculando…</p></article>`;
+  if (r.none) return `<article class="card" id="${id}">${head}<p>No se ha encontrado mezcla con tus tintas.</p></article>`;
+  const m = matchLabel(r.recipe.deltaE), cap = CAPS[state.cap];
+  const p = plan(c, r);
+  const single = r.parts.length === 1;
+  const perCap = Math.ceil(p.total / p.caps);
+  return `<article class="card" id="${id}">${head}
     <div class="swatch-pair" style="margin-top:10px">
-      <div class="swatch big" style="background:${c.hex};color:${h.textOn(c.hex)}">En la foto</div>
-      <div class="swatch big" style="background:${r.recipe.predictedHex};color:${h.textOn(r.recipe.predictedHex)}">Mezcla estimada</div></div>
+      <div class="swatch big" style="background:${c.hex};color:${textOn(c.hex)}">En la foto</div>
+      <div class="swatch big" style="background:${r.recipe.predictedHex};color:${textOn(r.recipe.predictedHex)}">Mezcla estimada</div></div>
     <div class="row" style="margin-top:8px"><span class="badge ${m.cls}">${m.text}</span><span class="muted small">ΔE ${r.recipe.deltaE.toFixed(1)}</span></div>
-    ${h.recipeTable(r.parts, r.recipe.totalDrops)}
-    ${r.recipe.warnings.map(w => `<p class="muted small">⚠️ ${h.esc(w)}</p>`).join('')}
-    <button class="btn block" style="margin-top:10px" data-ph="save" data-hex="${c.hex}">💾 Guardar mezcla</button></article>`;
+    <div class="caps-line"><span class="caps-n">${p.caps}</span> cap${p.caps === 1 ? '' : 's'} ${cap.label.toLowerCase()}${p.caps === 1 ? '' : 's'}
+      <span class="muted small">· ${p.total} gotas${p.caps > 1 ? ` (≈ ${perCap} por cap)` : ''}</span></div>
+    <table class="recipe"><thead><tr><th>Tinta</th><th class="num">%</th><th class="num">Gotas</th></tr></thead><tbody>
+      ${r.parts.map((part, i) => `<tr><td><span class="dot" style="background:${part.hex}"></span>${esc(part.name)}${part.brand ? ` <span class="muted small">${esc(part.brand)}</span>` : ''}</td>
+        <td class="num">${part.pct} %</td><td class="num">${p.drops[i]}</td></tr>`).join('')}
+    </tbody></table>
+    ${single ? '<p class="muted small">Tinta directa, sin mezclar.</p>'
+      : `<p class="muted small">${p.caps > 1 ? 'Mezcla todo junto en un recipiente y reparte en los caps, así todos salen iguales.' : 'Mezcla bien en el cap antes de usar.'}
+         ${p.extra ? ` Se preparan ${p.total} gotas aunque el diseño necesite ~${p.needed}: con menos no se respeta bien la proporción.` : ''}</p>`}
+    ${r.recipe.warnings.map(w => `<p class="muted small">⚠️ ${esc(w)}</p>`).join('')}
+  </article>`;
 }
 
 function refreshResults() {
@@ -104,8 +205,7 @@ function refreshResults() {
 function drawImage() {
   const canvas = document.getElementById('ph-canvas');
   if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  ctx.putImageData(new ImageData(state.img.data, state.img.width, state.img.height), 0, 0);
+  canvas.getContext('2d').putImageData(new ImageData(state.img.data, state.img.width, state.img.height), 0, 0);
   canvas.addEventListener('pointerdown', onTap);
 }
 
@@ -113,10 +213,11 @@ function onTap(ev) {
   const canvas = ev.currentTarget, r = canvas.getBoundingClientRect();
   const x = Math.round((ev.clientX - r.left) * canvas.width / r.width), y = Math.round((ev.clientY - r.top) * canvas.height / r.height);
   const hex = sampleAt(state.img.data, state.img.width, state.img.height, x, y, Math.max(2, Math.round(canvas.width / 120)));
-  if (state.palette.concat(state.manual).some(c => c.hex === hex && !state.removed.has(hex))) { h.toast('Ese color ya está en la lista'); return; }
+  if (state.palette.concat(state.manual).some(c => c.hex === hex && !state.removed.has(hex))) { toast('Ese color ya está en la lista'); return; }
   state.removed.delete(hex);
-  state.manual.push({ hex, share: 0, isBackground: false, manual: true });
-  h.toast(`Color ${hex.toUpperCase()} añadido`);
+  // Un color añadido a mano cuenta como un 2 % del diseño para estimar cantidades.
+  state.manual.push({ hex, share: 0.02, isBackground: false, manual: true });
+  toast(`Color ${hex.toUpperCase()} añadido`);
   computeRecipes().then(() => document.getElementById(`ph-${hex.slice(1)}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
 }
 
@@ -127,30 +228,30 @@ async function loadFile(file) {
     img.src = url;
     await img.decode();
     const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-    const w = Math.max(1, Math.round(img.naturalWidth * scale)), hgt = Math.max(1, Math.round(img.naturalHeight * scale));
-    const c = document.createElement('canvas'); c.width = w; c.height = hgt;
+    const w = Math.max(1, Math.round(img.naturalWidth * scale)), h = Math.max(1, Math.round(img.naturalHeight * scale));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
     const ctx = c.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(img, 0, 0, w, hgt);
-    state.img = { data: ctx.getImageData(0, 0, w, hgt).data, width: w, height: hgt };
+    ctx.drawImage(img, 0, 0, w, h);
+    state.img = { data: ctx.getImageData(0, 0, w, h).data, width: w, height: h };
     state.name = file.name;
     state.manual = []; state.removed = new Set();
     analyse();
   } catch {
-    h.toast('No se ha podido abrir la imagen');
+    toast('No se ha podido abrir la imagen');
   } finally { URL.revokeObjectURL(url); }
 }
 
 function analyse() {
   state.palette = extractPalette(state.img.data, state.img.width, state.img.height, { colors: state.colors });
   state.results = new Map();
-  h.rerender();
+  renderPhoto(view);
   computeRecipes();
 }
 
 let run = 0;
 async function computeRecipes() {
   const my = ++run;
-  const inks = await h.db.all('inks');
+  const inks = await db.all('inks');
   state.busy = true; refreshResults();
   for (const c of visibleColors()) {
     if (state.results.has(c.hex)) continue;
@@ -164,7 +265,6 @@ async function computeRecipes() {
   state.busy = false; refreshResults();
 }
 
-// Convierte la receta del motor al formato de mezcla que guarda la app.
 function toParts(recipe, inks) {
   const byId = new Map(inks.map(i => [i.id, i]));
   return recipe.components.map(c => {
@@ -177,6 +277,8 @@ function toParts(recipe, inks) {
 document.addEventListener('change', e => {
   if (e.target.id === 'ph-file' && e.target.files[0]) loadFile(e.target.files[0]);
   if (e.target.id === 'ph-colors') setColors(+e.target.value);
+  if (e.target.id === 'ph-width') setWidth(+String(e.target.value).replace(',', '.'));
+  if (e.target.id === 'ph-cons') setCons(+e.target.value);
 });
 
 function setColors(n) {
@@ -185,30 +287,42 @@ function setColors(n) {
   clearTimeout(setColors.t);
   setColors.t = setTimeout(analyse, 250); // espera a que deje de pulsar
 }
+function setWidth(n) {
+  state.widthCm = Math.max(1, Math.min(200, Math.round((n || 10) * 2) / 2));
+  saveSettings();
+  const inp = document.getElementById('ph-width'); if (inp) inp.value = state.widthCm;
+  const size = document.getElementById('ph-size');
+  if (size) size.textContent = `≈ ${fmt(state.widthCm)} × ${fmt(Math.round(state.widthCm * state.img.height / state.img.width * 10) / 10)} cm`;
+  refreshResults();
+}
+function setCons(n) {
+  state.dropsPer10 = Math.max(1, Math.min(50, Math.round(n) || 5));
+  saveSettings();
+  const inp = document.getElementById('ph-cons'); if (inp) inp.value = state.dropsPer10;
+  refreshResults();
+}
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-ph]');
   if (!el) return;
   switch (el.dataset.ph) {
     case 'colors': setColors(state.colors + +el.dataset.d); break;
+    case 'width': setWidth(state.widthCm + +el.dataset.d); break;
+    case 'cons': setCons(state.dropsPer10 + +el.dataset.d); break;
+    case 'cap':
+      state.cap = el.dataset.k; saveSettings();
+      el.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el));
+      refreshResults(); break;
     case 'max':
       state.maxInks = +el.dataset.n;
       el.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el));
       state.results = new Map(); computeRecipes(); break;
     case 'bg':
-      state.includeBg = !state.includeBg; h.rerender(); computeRecipes(); break;
+      state.includeBg = !state.includeBg; renderPhoto(view); computeRecipes(); break;
     case 'remove':
       state.removed.add(el.dataset.hex); state.manual = state.manual.filter(c => c.hex !== el.dataset.hex); refreshResults(); break;
-    case 'jump': {
+    case 'jump':
       e.preventDefault();
       document.querySelector(el.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth', block: 'center' }); break;
-    }
-    case 'save': {
-      const r = state.results.get(el.dataset.hex);
-      if (!r?.recipe) return;
-      h.saveMixDialog({ parts: r.parts, predictedHex: r.recipe.predictedHex, deltaE: r.recipe.deltaE },
-        { target: el.dataset.hex, drops: r.recipe.totalDrops, correctionNote: state.name ? `Color sacado de la foto «${state.name}».` : '' });
-      break;
-    }
   }
 });

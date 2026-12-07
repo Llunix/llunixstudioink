@@ -3,7 +3,7 @@
   "short_name": "Studio Ink",
   "description": "Planifica colores y mezclas de tinta de tatuaje. Recetas orientativas.",
   "lang": "es",
-  "start_url": "./#/tintas",
+  "start_url": "./#/foto",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
