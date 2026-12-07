@@ -233,3 +233,5 @@ dialog.where { width: min(96vw, 760px); max-height: 94dvh; overflow: auto; }
   border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; }
 .legend-n { width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #111; font-weight: 700; display: grid; place-items: center; font-size: .85rem; }
 .legend-item .dot { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25); }
+.legend-item { padding: 4px 12px 4px 6px; font-weight: 600; font-size: .9rem; }
+.legend-item[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
