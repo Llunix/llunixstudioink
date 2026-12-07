@@ -61,7 +61,7 @@ export function renderPhoto(v) {
         <div class="picker-wrap${state.picking ? ' picking' : ''}" id="ph-wrap"><canvas id="ph-canvas" width="${state.img.width}" height="${state.img.height}"></canvas></div>
         <button type="button" class="btn block add-color" data-ph="pick" aria-pressed="${state.picking}" ${state.view === 'mapa' ? 'hidden' : ''}>${state.picking ? 'Toca la foto donde está el color… (cancelar)' : '＋ Añadir color'}</button>
         <div class="map-legend" id="ph-legend" ${state.view === 'mapa' ? '' : 'hidden'}></div>
-        <p class="muted small" id="ph-canvas-hint">${state.view === 'mapa' ? 'Toca un cap para ver solo sus zonas; tócalo otra vez para verlo todo. Lo gris claro no se pinta.' : 'Para añadir un color que falte, pulsa «＋ Añadir color» y toca ese punto de la foto.'}</p>
+        <p class="muted small" id="ph-canvas-hint">${state.view === 'mapa' ? 'Toca un cap para ver solo sus zonas; tócalo otra vez para verlo todo. Lo gris claro no se pinta.' : 'Toca la foto para ir al cap de ese color. Para añadir un color que falte, pulsa «＋ Añadir color».'}</p>
 
         <label for="ph-width">Ancho del tatuaje</label>
         <div class="stepper"><button type="button" data-ph="width" data-d="-1" aria-label="Menos ancho">−</button>
@@ -276,7 +276,7 @@ function drawImage() {
   if (!canvas) return;
   if (state.view === 'mapa') drawMap(canvas, state.focus);
   else canvas.getContext('2d').putImageData(new ImageData(state.img.data, state.img.width, state.img.height), 0, 0);
-  if (!canvas.dataset.bound) { canvas.dataset.bound = '1'; canvas.addEventListener('click', ev => { if (state.view === 'foto' && state.picking) onTap(ev); }); }
+  if (!canvas.dataset.bound) { canvas.dataset.bound = '1'; canvas.addEventListener('click', ev => { if (state.view === 'foto' && state.picking) onTap(ev); else showCapAt(ev); }); }
 }
 
 // ---------- dónde va cada color ----------
@@ -374,6 +374,23 @@ function setPicking(on) {
   const b = document.querySelector('[data-ph="pick"]');
   if (b) { b.setAttribute('aria-pressed', on); b.textContent = on ? 'Toca la foto donde está el color… (cancelar)' : '＋ Añadir color'; }
   document.getElementById('ph-wrap')?.classList.toggle('picking', on);
+}
+
+/**
+ * Toque normal en la foto (sin «Añadir color»): baja hasta el cap del color de
+ * ese punto y lo resalta. Es un «click», así que solo salta con un toque corto:
+ * arrastrar para desplazar la página no lo dispara.
+ */
+function showCapAt(ev) {
+  if (!state.img || !state.palette.length) return;
+  const canvas = ev.currentTarget, r = canvas.getBoundingClientRect();
+  const x = Math.min(state.img.width - 1, Math.max(0, Math.floor((ev.clientX - r.left) * state.img.width / r.width)));
+  const y = Math.min(state.img.height - 1, Math.max(0, Math.floor((ev.clientY - r.top) * state.img.height / r.height)));
+  const { all, labels } = getLabels();
+  const c = all[labels[y * state.img.width + x]];
+  if (!c) return;
+  if (!visibleColors().includes(c)) { toast(c.isBackground ? 'Eso es fondo: no se pinta' : 'Ese color está en «No se pinta»'); return; }
+  flashCup('#cup-' + c.hex.slice(1));
 }
 
 function onTap(ev) {
@@ -497,7 +514,7 @@ document.addEventListener('click', e => {
       setPicking(false);
       document.querySelector('[data-ph="pick"]').hidden = state.view === 'mapa';
       el.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el));
-      document.getElementById('ph-canvas-hint').textContent = state.view === 'mapa' ? 'Toca un cap para ver solo sus zonas; tócalo otra vez para verlo todo. Lo gris claro no se pinta.' : 'Para añadir un color que falte, pulsa «＋ Añadir color» y toca ese punto de la foto.';
+      document.getElementById('ph-canvas-hint').textContent = state.view === 'mapa' ? 'Toca un cap para ver solo sus zonas; tócalo otra vez para verlo todo. Lo gris claro no se pinta.' : 'Toca la foto para ir al cap de ese color. Para añadir un color que falte, pulsa «＋ Añadir color».';
       drawImage(); renderLegend(); break;
     case 'restore':
       if (el.dataset.bg === 'true') { state.includeBg = true; renderPhoto(view); computeRecipes(); }
