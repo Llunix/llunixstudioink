@@ -8,23 +8,20 @@ y la app te dice **qué tintas usar** para cada color, en qué **proporción** (
 
 ## Pantallas
 
-- **Foto y mezclas** (inicio): sube una foto o diseño. La app saca sus colores principales (número ajustable, ignora el fondo),
-  y para cada uno da la mezcla con tus tintas, el color estimado, la diferencia ΔE, las gotas de cada tinta y los caps a preparar.
-  Un resumen arriba lista todas las tintas que vas a usar y el total de caps. Toca la foto para añadir un color que falte.
-- **Mis tintas**: las tintas que tienes (nombre, marca, color de muestra, notas); son las que usa el cálculo. El color se puede
-  tomar de una foto. Si empiezas de cero, puedes cargar 8 tintas genéricas de ejemplo.
-- **Copia de seguridad** (menú ⋯): exporta e importa las tintas en un archivo `.json`.
+- **Desde foto** (inicio): sube una foto o diseño. La app saca sus colores principales (número ajustable, ignora el fondo)
+  y dibuja **un cap por color** con el relleno dividido por tintas, el % y las gotas de cada una y el color que debería salir.
+  Con «Ajustar» se abre esa mezcla en «Crear mezcla».
+- **Crear mezcla**: un deslizador por tinta, en gotas o en %; el cap se llena y el color resultante se ve al momento.
+  Si vienes de un cap de la foto, compara con el color de la foto (ΔE).
+
+Las tintas son una **paleta base fija** de colores genéricos (blanco, negro, rojo, amarillo, naranja, azul, verde, marrón),
+definida en `src/inks.js`. No es de ninguna marca. Los ajustes se guardan en el navegador (localStorage).
 
 ### Cantidades (suposiciones ajustables)
 
 Ancho del tatuaje en cm (el alto sale de la proporción de la imagen) × lo que ocupa cada color → área. Consumo de partida:
 5 gotas por cada 10 cm² más un 30 % de margen (se cambia en «Ajustes del cálculo»). Caps: pequeño ≈ 8 gotas, mediano ≈ 15,
 grande ≈ 25 (1 gota ≈ 0,05 ml). Si la mezcla lleva varias tintas, se prepara un mínimo de gotas para respetar la proporción.
-
-## Datos
-
-Todo se guarda en el propio dispositivo (IndexedDB). No hay cuentas ni servidor. Safari en iPad/iPhone puede borrar los datos de webs
-que no se usan durante semanas (sobre todo si la app no está en la pantalla de inicio), por eso conviene exportar copias.
 
 ## Desarrollo
 
@@ -39,10 +36,13 @@ Estructura:
 
 ```
 index.html            página única
-src/app.js            pantallas, navegación y acciones
-src/db.js             IndexedDB + exportar/importar
-src/color.js          conversión de color, ΔE (CIEDE2000) y motor de recetas provisional
-src/styles.css        estilos (tema oscuro, botones de 48 px como mínimo)
+src/app.js            navegación entre las dos secciones
+src/photo.js          «Desde foto»: paleta de la imagen, caps y cantidades
+src/mixer.js          «Crear mezcla»: deslizadores y color resultante en vivo
+src/inks.js           paleta base de tintas
+src/ui.js             utilidades de interfaz y aviso de receta orientativa
+src/engine/           motor: OKLab, mezcla Kubelka-Munk, recetas y paleta de imagen (ver su README)
+src/styles.css        estilos (tema oscuro, zonas táctiles de 48 px como mínimo)
 public/               manifest, service worker e iconos
 ```
 
@@ -51,12 +51,7 @@ GitHub Pages al subir a `main` (hay que activar Pages con origen «GitHub Action
 
 ## Suposiciones del prototipo
 
-- **Modelo de mezcla**: Kubelka-Munk simplificado de una constante, por canal RGB, a partir del color de muestra de cada tinta,
-  con un suelo de reflectancia del 3 % para que una tinta muy saturada no domine con un 1 %. Es un modelo provisional:
-  se sustituirá por el motor de recetas que se está desarrollando aparte (`src/engine/`).
-- Cada tinta de una mezcla lleva al menos un 2 %, y en gotas al menos 1.
-- Se prefieren mezclas con menos tintas si la tinta extra mejora menos de 1 ΔE.
-- **Calibración**: la diferencia entre el color estimado y el de la última prueba se trata como un sesgo constante y se busca una receta
-  para «objetivo − sesgo». Es una corrección simple, no aprende la fuerza de cada tinta.
-- Las fotos solo se usan para tomar el color; no se guardan.
-- Las tintas de ejemplo son colores genéricos, no de ninguna marca.
+- **Modelo de mezcla**: Kubelka-Munk simplificado por canal RGB a partir del color de cada tinta (ver `src/engine/README.md`).
+- **Tintas**: paleta base fija de colores genéricos, no de ninguna marca.
+- **Cantidades**: ver «Cantidades» arriba.
+- Las fotos solo se analizan en el dispositivo; no se guardan ni se envían.
