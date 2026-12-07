@@ -2,7 +2,8 @@
 // para cada uno, te dice qué tintas usar, en qué proporción y cuántos caps
 // preparar.
 import { extractPalette, sampleAt, findRecipes, apportion } from './engine/index.ts';
-import { db } from './db.js';
+import { INKS } from './inks.js';
+import { setMix } from './mixer.js';
 import { esc, toast, textOn, matchLabel, DISCLAIMER } from './ui.js';
 
 const MAX_SIDE = 800; // se reduce la foto para analizarla rápido en móvil
@@ -40,16 +41,8 @@ const saveSettings = () => localStorage.setItem('photo-settings', JSON.stringify
 
 let view;
 
-export async function renderPhoto(v) {
+export function renderPhoto(v) {
   view = v;
-  const inks = await db.all('inks');
-  if (!inks.length) {
-    view.innerHTML = `<h2>Mezclas desde una foto</h2>
-      <div class="card empty"><div class="big-emoji">🎨</div>
-      <p>Para calcular las mezclas, la app necesita saber qué tintas tienes.</p>
-      <a class="btn primary" href="#/tintas">Añadir mis tintas</a></div>`;
-    return;
-  }
   const heightCm = state.img ? Math.round(state.widthCm * state.img.height / state.img.width * 10) / 10 : null;
   view.innerHTML = `<h2>Mezclas desde una foto</h2>${DISCLAIMER}
   <div class="layout-2">
@@ -176,6 +169,7 @@ function cupHtml(c, i) {
       <span class="pc">${x.pct}%</span><span class="gt">${drops[k]} <small>gota${drops[k] === 1 ? "" : "s"}</small></span></li>`).join('')}</ul>
     <p class="cup-foot small">${p.caps > 1 ? `Mezcla ${p.total} gotas y reparte en ${p.caps} caps` : `${p.total} gotas`}</p>
     <span class="badge ${m.cls}">${m.text}</span>
+    <button class="btn small-btn" data-ph="tune" data-hex="${c.hex}">🎚️ Ajustar</button>
   </div>`;
 }
 
@@ -284,7 +278,7 @@ function analyse() {
 let run = 0;
 async function computeRecipes() {
   const my = ++run;
-  const inks = await db.all('inks');
+  const inks = INKS;
   state.busy = true; refreshResults();
   for (const c of visibleColors()) {
     if (state.results.has(c.hex)) continue;
@@ -354,6 +348,13 @@ document.addEventListener('click', e => {
       state.includeBg = !state.includeBg; renderPhoto(view); computeRecipes(); break;
     case 'remove':
       state.removed.add(el.dataset.hex); state.manual = state.manual.filter(c => c.hex !== el.dataset.hex); refreshResults(); break;
+    case 'tune': {
+      const r = state.results.get(el.dataset.hex);
+      if (!r?.recipe) return;
+      const p = plan(visibleColors().find(c => c.hex === el.dataset.hex), r);
+      setMix(Object.fromEntries(r.parts.map((x, i) => [x.inkId, p.drops[i]])), el.dataset.hex);
+      location.hash = '#/mezcla'; break;
+    }
     case 'jump':
       e.preventDefault();
       document.querySelector(el.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth', block: 'center' }); break;
