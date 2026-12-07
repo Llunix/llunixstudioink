@@ -131,40 +131,73 @@ function resultsHtml() {
   return `<div class="ph-strip" role="list" aria-label="Paleta de la foto">${cols.map(c => `
       <a role="listitem" href="#ph-${c.hex.slice(1)}" data-ph="jump" class="ph-chip" style="background:${c.hex};color:${textOn(c.hex)};flex-grow:${Math.max(4, c.manual ? 4 : pct(c))}">
         ${c.manual ? '✋' : pct(c) + '%'}</a>`).join('')}</div>
+    ${capsHtml(cols)}
     ${summaryHtml(cols)}
-    <div class="result">${cols.map(colorCard).join('')}</div>
+    <details class="card more"><summary>Detalle por color</summary>
+      <div class="result">${cols.map(colorCard).join('')}</div></details>
     <p class="muted small">ΔE mide la diferencia entre el color de la foto y la mezcla estimada: por debajo de 2 casi no se nota; por encima de 10 es claramente distinto.
     Las cantidades salen del tamaño del tatuaje y de cuánto ocupa cada color; son una estimación con margen.</p>`;
 }
 
-function summaryHtml(cols) {
-  const ready = cols.filter(c => state.results.get(c.hex)?.recipe);
-  if (state.busy || ready.length < cols.length) return '<div class="card"><p class="muted" style="margin:0">Calculando mezclas…</p></div>';
+function ready(cols) {
+  return !state.busy && cols.every(c => state.results.has(c.hex));
+}
+
+/** Lo principal: un cap dibujado por color, con el relleno repartido por tintas. */
+function capsHtml(cols) {
+  if (!ready(cols)) return '<div class="card"><p class="muted" style="margin:0">Calculando mezclas…</p></div>';
   const cap = CAPS[state.cap];
-  const inks = new Map(); // inkId -> { name, hex, drops, colors }
-  let caps = 0;
-  for (const c of ready) {
-    const r = state.results.get(c.hex), p = plan(c, r);
-    caps += p.caps;
+  const ok = cols.filter(c => state.results.get(c.hex).recipe);
+  const total = ok.reduce((a, c) => a + plan(c, state.results.get(c.hex)).caps, 0);
+  return `<section class="card">
+    <h3 style="margin-top:0">Tus caps</h3>
+    <p class="muted small" style="margin-top:0">${total} cap${total === 1 ? '' : 's'} ${cap.label.toLowerCase()}${total === 1 ? '' : 's'}. Llena cada cap con estas gotas; el círculo grande es el color que debería salir y el pequeño, el de la foto.</p>
+    <div class="cups">${cols.map(cupHtml).join('')}</div>
+  </section>`;
+}
+
+function cupHtml(c, i) {
+  const r = state.results.get(c.hex);
+  if (!r?.recipe) return `<div class="cup-card"><div class="cup-top"><span class="cup-color" style="background:${c.hex}"></span></div><p class="small">Sin mezcla con tus tintas.</p></div>`;
+  const p = plan(c, r);
+  // Si hacen falta varios caps, se prepara la mezcla entera de una vez (gotas
+  // totales) y se reparte: así no se distorsiona la proporción al redondear.
+  const drops = p.drops;
+  const m = matchLabel(r.recipe.deltaE);
+  // Segmentos del relleno: de abajo arriba, la tinta principal abajo.
+  const segs = r.parts.map((x, k) => `<div class="seg-ink" style="background:${x.hex};flex-grow:${Math.max(x.pct, 8)}" title="${esc(x.name)} ${x.pct} %"></div>`).join('');
+  return `<div class="cup-card">
+    <div class="cup-head"><span class="muted small">Cap ${i + 1}${p.caps > 1 ? ` <strong class="times">×${p.caps}</strong>` : ''}</span>
+      <button class="icon-btn sm" data-ph="remove" data-hex="${c.hex}" aria-label="Quitar este color">✕</button></div>
+    <div class="cup-top"><span class="cup-color" style="background:${r.recipe.predictedHex}" title="Resultado estimado"></span>
+      <span class="cup-ref" style="background:${c.hex}" title="Color de la foto"></span></div>
+    <div class="cup" aria-hidden="true"><div class="cup-fill">${segs}</div></div>
+    <ul class="cup-legend">${r.parts.map((x, k) => `<li><span class="dot" style="background:${x.hex}"></span><span class="nm">${esc(x.name)}</span>
+      <span class="pc">${x.pct}%</span><span class="gt">${drops[k]} <small>gota${drops[k] === 1 ? "" : "s"}</small></span></li>`).join('')}</ul>
+    <p class="cup-foot small">${p.caps > 1 ? `Mezcla ${p.total} gotas y reparte en ${p.caps} caps` : `${p.total} gotas`}</p>
+    <span class="badge ${m.cls}">${m.text}</span>
+  </div>`;
+}
+
+function summaryHtml(cols) {
+  if (!ready(cols)) return '';
+  const inks = new Map();
+  for (const c of cols) {
+    const r = state.results.get(c.hex);
+    if (!r.recipe) continue;
+    const p = plan(c, r);
     r.parts.forEach((part, i) => {
       const e = inks.get(part.inkId) || { name: part.name, brand: part.brand, hex: part.hex, drops: 0, colors: [] };
       e.drops += p.drops[i]; e.colors.push(c.hex); inks.set(part.inkId, e);
     });
   }
-  const far = ready.filter(c => state.results.get(c.hex).recipe.deltaE >= 10).length;
   const list = [...inks.values()].sort((a, b) => b.drops - a.drops);
-  return `<article class="card summary">
-    <h3 style="margin-top:0">Para este diseño</h3>
-    <div class="kpis"><div><strong>${cols.length}</strong><span>colores</span></div>
-      <div><strong>${caps}</strong><span>caps ${cap.label.toLowerCase()}${caps === 1 ? '' : 's'}</span></div>
-      <div><strong>${list.length}</strong><span>tinta${list.length === 1 ? '' : 's'}</span></div></div>
-    <h4>Tintas que vas a usar</h4>
-    <table class="recipe"><thead><tr><th>Tinta</th><th class="num">Gotas</th><th>En los colores</th></tr></thead><tbody>
+  return `<details class="card more"><summary>Total de cada tinta (${list.length} tinta${list.length === 1 ? '' : 's'})</summary>
+    <p class="muted small">Suma de las gotas de cada bote entre todos los caps, para saber cuánto vas a gastar.</p>
+    <table class="recipe"><thead><tr><th>Tinta</th><th class="num">Gotas en total</th><th>Va en los caps de</th></tr></thead><tbody>
       ${list.map(i => `<tr><td><span class="dot" style="background:${i.hex}"></span>${esc(i.name)}${i.brand ? ` <span class="muted small">${esc(i.brand)}</span>` : ''}</td>
         <td class="num">${i.drops}</td><td>${i.colors.map(h => `<span class="dot sm" style="background:${h}" title="${h}"></span>`).join('')}</td></tr>`).join('')}
-    </tbody></table>
-    ${far ? `<p class="small">⚠️ ${far} color${far === 1 ? '' : 'es'} queda${far === 1 ? '' : 'n'} lejos con tus tintas: te faltaría una tinta de un tono más cercano.</p>` : ''}
-  </article>`;
+    </tbody></table></details>`;
 }
 
 function colorCard(c) {
