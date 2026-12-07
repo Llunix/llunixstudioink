@@ -83,6 +83,9 @@ function refine(models: InkModel[], c: Candidate, target: Lab): Candidate {
 }
 
 /** Reparte `total` unidades según `weights` (resto mayor), con mínimo 1 por tinta. */
+/** Máximo de gotas de una receta (para tonos muy claros). */
+const MAX_DROPS = 120;
+
 export function apportion(weights: number[], total: number): number[] {
   const sum = weights.reduce((a, b) => a + b, 0);
   const raw = weights.map((w) => (w / sum) * total);
@@ -143,7 +146,14 @@ export function findRecipes(targetHex: string, inks: Ink[], options: RecipeOptio
   const seen = new Set<string>();
   const ranked: Candidate[] = [];
   for (const c of refined) {
-    const keep = c.w.map((w, i) => (w >= minShare ? i : -1)).filter((i) => i >= 0);
+    // Una tinta con muy poca proporción se quita solo si apenas cambia el color:
+    // en los pasteles (mucho blanco) 1 gota de color entre 50 sí importa.
+    const keep = c.w.map((_, i) => i).filter((i) => {
+      if (c.w[i] >= minShare) return true;
+      if (c.w[i] < 0.005 || Math.max(...c.w) < 0.85) return false; // solo en diluciones (pasteles)
+      const rest = c.w.map((w, j) => (j === i ? 0 : w));
+      return evalErr(models, c.idx, rest, target) - c.err > 1;
+    });
     const idx = keep.map((i) => c.idx[i]);
     const wRaw = keep.map((i) => c.w[i]);
     const s = wRaw.reduce((a, b) => a + b, 0);
@@ -169,15 +179,18 @@ function buildRecipe(c: Candidate, inks: Ink[], models: InkModel[], target: Lab,
   // Elegir total de gotas: el menor (10-40) cuyo redondeo apenas empeore el color.
   let totalDrops = fixedDrops ?? 0;
   if (!fixedDrops) {
-    let bestT = 40;
+    // Con una tinta muy minoritaria (pasteles) hace falta una mezcla más grande:
+    // hasta 1 gota de color por cada ~100 de blanco.
+    const maxT = Math.min(MAX_DROPS, Math.max(40, Math.ceil(1 / Math.min(...c.w))));
+    let bestT = maxT;
     let bestE = Infinity;
-    for (let t = Math.max(10, c.idx.length); t <= 40; t++) {
+    for (let t = Math.max(10, c.idx.length); t <= maxT; t++) {
       const e = deltaE(mixOklab(sel, apportion(c.w, t)), target);
       if (e < bestE - 0.05) {
         bestE = e;
         bestT = t;
       }
-      if (e - c.err < 0.5) {
+      if (e - c.err < (t > 40 ? 1 : 0.5)) {
         bestT = t;
         break;
       }

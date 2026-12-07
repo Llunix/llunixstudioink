@@ -121,7 +121,9 @@ function plan(c, r) {
   // Con varias tintas, hace falta un mínimo de gotas para respetar la proporción.
   const minForRatio = r.recipe.components.length > 1 ? r.recipe.totalDrops : 1;
   const total = Math.max(needed, minForRatio);
-  const caps = Math.max(1, Math.ceil(total / cap.drops));
+  // Si la mezcla mínima es mayor que lo que hace falta (tonos muy claros: 1 gota
+  // de color entre muchas de blanco), se prepara aparte y solo se llenan los caps necesarios.
+  const caps = Math.max(1, Math.ceil(Math.min(total, Math.max(needed, cap.drops)) / cap.drops));
   const drops = apportion(r.parts.map(p => p.pct), total);
   return { areaCm2, needed, total, caps, drops, extra: total > needed };
 }
@@ -188,7 +190,7 @@ function cupHtml(c, i) {
     <div class="cup" aria-hidden="true"><div class="cup-fill">${segs}</div></div>
     <ul class="cup-legend">${r.parts.map((x, k) => `<li><span class="dot" style="background:${x.hex}"></span><span class="nm">${esc(x.name)}</span>
       <span class="pc">${x.pct}%</span><span class="gt">${drops[k]} <small>gota${drops[k] === 1 ? "" : "s"}</small></span></li>`).join('')}</ul>
-    <p class="cup-foot small">${p.caps > 1 ? `Mezcla ${p.total} gotas y reparte en ${p.caps} caps` : `${p.total} gotas`}</p>
+    <p class="cup-foot small">${p.extra && p.total > p.caps * CAPS[state.cap].drops ? `Mezcla ${p.total} gotas en un vaso y llena ${p.caps} cap${p.caps > 1 ? 's' : ''}` : p.caps > 1 ? `Mezcla ${p.total} gotas y reparte en ${p.caps} caps` : `${p.total} gotas`}</p>
     <span class="badge ${m.cls}">${m.text}</span>
     <div class="cup-actions"><button class="btn small-btn primary-soft" data-ph="where" data-hex="${c.hex}">📍 Dónde va</button>
       <button class="btn small-btn" data-ph="tune" data-hex="${c.hex}">🎚️ Ajustar</button>
@@ -235,14 +237,14 @@ function colorCard(c) {
       <div class="swatch big" style="background:${r.recipe.predictedHex};color:${textOn(r.recipe.predictedHex)}">Mezcla estimada</div></div>
     <div class="row" style="margin-top:8px"><span class="badge ${m.cls}">${m.text}</span><span class="muted small">ΔE ${r.recipe.deltaE.toFixed(1)}</span></div>
     <div class="caps-line"><span class="caps-n">${p.caps}</span> cap${p.caps === 1 ? '' : 's'} ${cap.label.toLowerCase()}${p.caps === 1 ? '' : 's'}
-      <span class="muted small">· ${p.total} gotas${p.caps > 1 ? ` (≈ ${perCap} por cap)` : ''}</span></div>
+      <span class="muted small">· ${p.total} gotas${p.caps > 1 && p.total <= p.caps * cap.drops ? ` (≈ ${perCap} por cap)` : ''}</span></div>
     <table class="recipe"><thead><tr><th>Tinta</th><th class="num">%</th><th class="num">Gotas</th></tr></thead><tbody>
       ${r.parts.map((part, i) => `<tr><td><span class="dot" style="background:${part.hex}"></span>${esc(part.name)}${part.brand ? ` <span class="muted small">${esc(part.brand)}</span>` : ''}</td>
         <td class="num">${part.pct} %</td><td class="num">${p.drops[i]}</td></tr>`).join('')}
     </tbody></table>
     ${single ? '<p class="muted small">Tinta directa, sin mezclar.</p>'
       : `<p class="muted small">${p.caps > 1 ? 'Mezcla todo junto en un recipiente y reparte en los caps, así todos salen iguales.' : 'Mezcla bien en el cap antes de usar.'}
-         ${p.extra ? ` Se preparan ${p.total} gotas aunque el diseño necesite ~${p.needed}: con menos no se respeta bien la proporción.` : ''}</p>`}
+         ${p.extra ? ` Se preparan ${p.total} gotas aunque el diseño necesite ~${p.needed}: con menos no se respeta bien la proporción.${p.total > p.caps * cap.drops ? ' Mézclalas en un vaso aparte y llena solo los caps que necesitas; lo que sobre te sirve para otra sesión.' : ''}` : ''}</p>`}
     ${r.recipe.warnings.map(w => `<p class="muted small">⚠️ ${esc(w)}</p>`).join('')}
   </article>`;
 }

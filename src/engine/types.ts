@@ -42,9 +42,9 @@ export interface RecipeResult {
 export interface RecipeOptions {
   /** Máximo de tintas por receta (1-4). Por defecto 3. */
   maxInks?: number;
-  /** Total de gotas. Si no se indica, se elige el menor entre 10 y 40 que conserve bien la proporción. */
+  /** Total de gotas. Si no se indica, se elige el menor (desde 10; hasta 120 en tonos muy claros) que conserve bien la proporción. */
   totalDrops?: number;
-  /** Proporción mínima para que una tinta entre en la receta (0-1). Por defecto 0.03. */
+  /** Por debajo de esta proporción (0-1) una tinta se quita si apenas cambia el color. Por defecto 0.03. */
   minShare?: number;
   /** Número de recetas alternativas a devolver. Por defecto 3. */
   alternatives?: number;
