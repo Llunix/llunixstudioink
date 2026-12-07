@@ -141,8 +141,8 @@ dialog h2 { margin-top: 0; }
 
 /* Desde foto */
 .photo-pick { position: relative; }
-.ph-strip { display: flex; gap: 4px; background: var(--bg); box-shadow: 0 0 0 4px var(--bg); border-radius: 12px; overflow: hidden; margin-bottom: 12px; position: sticky; top: calc(56px + var(--safe-t)); z-index: 2; }
-.ph-chip { min-width: 44px; min-height: 52px; display: flex; align-items: flex-end; justify-content: center; padding: 4px; font-size: .8rem; font-weight: 600; text-decoration: none; }
+.ph-strip { display: flex; gap: 4px; background: var(--bg); box-shadow: 0 0 0 4px var(--bg); border-radius: 12px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin-bottom: 12px; position: sticky; top: calc(56px + var(--safe-t)); z-index: 2; }
+.ph-chip { min-width: 44px; flex-shrink: 0; min-height: 52px; display: flex; align-items: flex-end; justify-content: center; padding: 4px; font-size: .8rem; font-weight: 600; text-decoration: none; }
 #ph-canvas { touch-action: pan-x pan-y pinch-zoom; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .picking #ph-canvas { cursor: crosshair; outline: 3px solid var(--accent); outline-offset: 2px; }
 .add-color { margin-top: 10px; }
@@ -239,3 +239,12 @@ dialog.where { width: min(96vw, 760px); max-height: 94dvh; overflow: auto; }
 .legend-item { padding: 4px 12px 4px 6px; font-weight: 600; font-size: .9rem; }
 .legend-item[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
 [hidden] { display: none !important; }
+/* Cap resaltado al tocar su color en la barra de arriba */
+.cup-card.flash { animation: cup-flash 2.2s ease-out; }
+@keyframes cup-flash {
+  0%, 40% { box-shadow: 0 0 0 3px var(--accent, #ff5c8a), 0 0 22px var(--accent, #ff5c8a); transform: scale(1.04); }
+  100% { box-shadow: 0 0 0 0 transparent; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .cup-card.flash { animation: none; outline: 3px solid var(--accent, #ff5c8a); } }
+.ph-strip::-webkit-scrollbar { display: none; }
+.layout-2 > * { min-width: 0; }
