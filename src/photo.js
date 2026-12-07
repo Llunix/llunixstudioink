@@ -134,7 +134,7 @@ function resultsHtml() {
   const cols = visibleColors();
   if (!cols.length) return '<p class="muted">No hay colores. Sube el número de colores o toca la foto para añadir uno.</p>';
   return `<div class="ph-strip" role="list" aria-label="Paleta de la foto">${cols.map(c => `
-      <a role="listitem" href="#ph-${c.hex.slice(1)}" data-ph="jump" class="ph-chip" style="background:${c.hex};color:${textOn(c.hex)};flex-grow:${Math.max(4, c.manual ? 4 : pct(c))}">
+      <a role="listitem" href="#cup-${c.hex.slice(1)}" data-ph="jump" class="ph-chip" style="background:${c.hex};color:${textOn(c.hex)};flex-grow:${Math.max(4, c.manual ? 4 : pct(c))}">
         ${c.manual ? '✋' : pct(c) + '%'}</a>`).join('')}</div>
     ${capsHtml(cols)}
     ${skippedHtml()}
@@ -173,9 +173,21 @@ function skippedHtml() {
       <span class="dot" style="background:${c.hex}"></span>${c.isBackground ? 'Fondo' : c.hex.toUpperCase()}</button>`).join('')}</div></div>`;
 }
 
+/** Lleva al cap de un color de la barra de arriba y lo resalta un momento. */
+function flashCup(sel) {
+  const card = document.querySelector(sel);
+  if (!card) return;
+  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  document.querySelectorAll('.cup-card.flash').forEach(x => x.classList.remove('flash'));
+  void card.offsetWidth; // reinicia la animación si se pulsa dos veces
+  card.classList.add('flash');
+  clearTimeout(flashCup.t);
+  flashCup.t = setTimeout(() => card.classList.remove('flash'), 2200);
+}
+
 function cupHtml(c, i) {
   const r = state.results.get(c.hex);
-  if (!r?.recipe) return `<div class="cup-card"><div class="cup-top"><span class="cup-color" style="background:${c.hex}"></span></div><p class="small">Sin mezcla con tus tintas.</p></div>`;
+  if (!r?.recipe) return `<div class="cup-card" id="cup-${c.hex.slice(1)}"><div class="cup-top"><span class="cup-color" style="background:${c.hex}"></span></div><p class="small">Sin mezcla con tus tintas.</p></div>`;
   const p = plan(c, r);
   // Si hacen falta varios caps, se prepara la mezcla entera de una vez (gotas
   // totales) y se reparte: así no se distorsiona la proporción al redondear.
@@ -183,7 +195,7 @@ function cupHtml(c, i) {
   const m = matchLabel(r.recipe.deltaE);
   // Segmentos del relleno: de abajo arriba, la tinta principal abajo.
   const segs = r.parts.map((x, k) => `<div class="seg-ink" style="background:${x.hex};flex-grow:${Math.max(x.pct, 8)}" title="${esc(x.name)} ${x.pct} %"></div>`).join('');
-  return `<div class="cup-card">
+  return `<div class="cup-card" id="cup-${c.hex.slice(1)}">
     <div class="cup-head"><span class="muted small">Cap ${i + 1}${p.caps > 1 ? ` <strong class="times">×${p.caps}</strong>` : ''}</span></div>
     <div class="cup-top"><span class="cup-color" style="background:${r.recipe.predictedHex}" title="Resultado estimado"></span>
       <span class="cup-ref" style="background:${c.hex}" title="Color de la foto"></span></div>
@@ -503,6 +515,6 @@ document.addEventListener('click', e => {
     }
     case 'jump':
       e.preventDefault();
-      document.querySelector(el.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth', block: 'center' }); break;
+      flashCup(el.getAttribute('href')); break;
   }
 });
