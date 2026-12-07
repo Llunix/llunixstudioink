@@ -127,7 +127,7 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
 dialog h2 { margin-top: 0; }
 .dialog-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
 
-.picker-wrap { position: relative; touch-action: none; }
+.picker-wrap { position: relative; }
 .picker-wrap canvas { width: 100%; height: auto; border-radius: 12px; display: block; background: #000; }
 .picker-mark { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #000; pointer-events: none; display: none; }
 
@@ -143,7 +143,10 @@ dialog h2 { margin-top: 0; }
 .photo-pick { position: relative; }
 .ph-strip { display: flex; gap: 4px; background: var(--bg); box-shadow: 0 0 0 4px var(--bg); border-radius: 12px; overflow: hidden; margin-bottom: 12px; position: sticky; top: calc(56px + var(--safe-t)); z-index: 2; }
 .ph-chip { min-width: 44px; min-height: 52px; display: flex; align-items: flex-end; justify-content: center; padding: 4px; font-size: .8rem; font-weight: 600; text-decoration: none; }
-#ph-canvas { cursor: crosshair; touch-action: manipulation; }
+#ph-canvas { touch-action: pan-x pan-y pinch-zoom; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.picking #ph-canvas { cursor: crosshair; outline: 3px solid var(--accent); outline-offset: 2px; }
+.add-color { margin-top: 10px; }
+.add-color[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .summary h4 { margin: 14px 0 4px; font-size: 1rem; }
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .kpis div { background: var(--surface-2); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; align-items: center; }
@@ -235,3 +238,4 @@ dialog.where { width: min(96vw, 760px); max-height: 94dvh; overflow: auto; }
 .legend-item .dot { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25); }
 .legend-item { padding: 4px 12px 4px 6px; font-weight: 600; font-size: .9rem; }
 .legend-item[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+[hidden] { display: none !important; }
