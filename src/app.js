@@ -1,5 +1,6 @@
 import './styles.css';
 import { db, uid } from './db.js';
+import { initPhoto, renderPhoto } from './photo.js';
 import {
   hexToLab, labToHex, solveRecipe, toDrops, matchLabel, deltaE, textOn, rgbToHex,
 } from './color.js';
@@ -472,10 +473,12 @@ async function route() {
   const [, section = 'tintas', id] = (location.hash || '#/tintas').split('/');
   document.querySelectorAll('.tabbar a').forEach(a => { if (a.dataset.tab === section) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   if (section === 'receta') await renderRecipe();
+  else if (section === 'foto') await renderPhoto(view);
   else if (section === 'mezclas') await (id ? renderMix(id) : renderMixes());
   else await renderInks();
 }
 window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
+initPhoto({ db, esc, toast, textOn, matchLabel, recipeTable, saveMixDialog, DISCLAIMER, rerender: route });
 route();
 
 // Pide al navegador que no borre los datos (no garantizado, sobre todo en Safari)
