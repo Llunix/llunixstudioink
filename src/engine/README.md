@@ -64,3 +64,17 @@ entre 10 y 40 que conserve bien la proporción), `minShare` (proporción mínima
 node --test src/engine/tests/*.test.ts   # Node 22.18+ (ejecuta TypeScript directamente)
 node src/engine/demo.ts '#e08a3c'        # ejemplo por consola
 ```
+
+## Paleta desde una imagen (`palette.ts`)
+
+`extractPalette(rgba, ancho, alto, { colors })` saca los colores principales de
+una foto o diseño: k-means en OKLab con muchos grupos (semilla fija, misma foto
+→ misma paleta), unión jerárquica de Ward hasta `colors` y unión de grupos casi
+iguales (ΔE < 4). El grupo que domina el borde se marca como `isBackground` y no
+cuenta entre los colores pedidos. `sampleAt` promedia un círculo para «tocar» la
+foto. La pantalla «Desde foto» (`src/photo.js`) pide una receta a `findRecipes`
+para cada color.
+
+Límites: degradados y sombreados se reparten en varios colores cercanos; una
+foto de un tatuaje ya hecho incluye la piel, la luz y la cicatrización, así que
+es mejor partir del diseño original.
