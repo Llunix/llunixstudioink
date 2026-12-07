@@ -38,6 +38,7 @@ const state = {
   busy: false,
   view: 'foto',       // 'foto' | 'mapa' en el panel de la imagen
   focus: null,        // color resaltado en el mapa
+  picking: false,     // modo «Añadir color»: el siguiente toque en la foto añade ese color
   labels: null,       // { key, labels, colors } caché de a qué color va cada píxel
 };
 const saveSettings = () => localStorage.setItem('photo-settings', JSON.stringify({ widthCm: state.widthCm, cap: state.cap, dropsPer10: state.dropsPer10 }));
@@ -57,9 +58,10 @@ export function renderPhoto(v) {
         <div class="seg view-seg" role="group" aria-label="Ver">
           <button type="button" data-ph="view" data-v="foto" aria-pressed="${state.view === 'foto'}">Foto</button>
           <button type="button" data-ph="view" data-v="mapa" aria-pressed="${state.view === 'mapa'}">Mapa de colores</button></div>
-        <div class="picker-wrap"><canvas id="ph-canvas" width="${state.img.width}" height="${state.img.height}"></canvas></div>
+        <div class="picker-wrap${state.picking ? ' picking' : ''}" id="ph-wrap"><canvas id="ph-canvas" width="${state.img.width}" height="${state.img.height}"></canvas></div>
+        <button type="button" class="btn block add-color" data-ph="pick" aria-pressed="${state.picking}" ${state.view === 'mapa' ? 'hidden' : ''}>${state.picking ? 'Toca la foto donde está el color… (cancelar)' : '＋ Añadir color'}</button>
         <div class="map-legend" id="ph-legend" ${state.view === 'mapa' ? '' : 'hidden'}></div>
-        <p class="muted small" id="ph-canvas-hint">${state.view === 'mapa' ? 'Toca un cap para ver solo sus zonas; tócalo otra vez para verlo todo. Lo gris claro no se pinta.' : 'Toca la foto para añadir un color que falte.'}</p>
+        <p class="muted small" id="ph-canvas-hint">${state.view === 'mapa' ? 'Toca un cap para ver solo sus zonas; tócalo otra vez para verlo todo. Lo gris claro no se pinta.' : 'Para añadir un color que falte, pulsa «＋ Añadir color» y toca ese punto de la foto.'}</p>
 
         <label for="ph-width">Ancho del tatuaje</label>
         <div class="stepper"><button type="button" data-ph="width" data-d="-1" aria-label="Menos ancho">−</button>
@@ -259,7 +261,7 @@ function drawImage() {
   if (!canvas) return;
   if (state.view === 'mapa') drawMap(canvas, state.focus);
   else canvas.getContext('2d').putImageData(new ImageData(state.img.data, state.img.width, state.img.height), 0, 0);
-  if (!canvas.dataset.bound) { canvas.dataset.bound = '1'; canvas.addEventListener('pointerdown', ev => { if (state.view === 'foto') onTap(ev); }); }
+  if (!canvas.dataset.bound) { canvas.dataset.bound = '1'; canvas.addEventListener('click', ev => { if (state.view === 'foto' && state.picking) onTap(ev); }); }
 }
 
 // ---------- dónde va cada color ----------
@@ -352,6 +354,13 @@ function showWhere(hex) {
   draw();
 }
 
+function setPicking(on) {
+  state.picking = on;
+  const b = document.querySelector('[data-ph="pick"]');
+  if (b) { b.setAttribute('aria-pressed', on); b.textContent = on ? 'Toca la foto donde está el color… (cancelar)' : '＋ Añadir color'; }
+  document.getElementById('ph-wrap')?.classList.toggle('picking', on);
+}
+
 function onTap(ev) {
   const canvas = ev.currentTarget, r = canvas.getBoundingClientRect();
   const x = Math.round((ev.clientX - r.left) * canvas.width / r.width), y = Math.round((ev.clientY - r.top) * canvas.height / r.height);
@@ -360,8 +369,9 @@ function onTap(ev) {
   state.removed.delete(hex);
   // Un color añadido a mano cuenta como un 2 % del diseño para estimar cantidades.
   state.manual.push({ hex, share: 0.02, isBackground: false, manual: true });
+  setPicking(false);
   toast(`Color ${hex.toUpperCase()} añadido`);
-  computeRecipes().then(() => document.getElementById(`ph-${hex.slice(1)}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  computeRecipes();
 }
 
 async function loadFile(file) {
@@ -466,10 +476,13 @@ document.addEventListener('click', e => {
     case 'focus':
       state.focus = state.focus === el.dataset.hex ? null : el.dataset.hex;
       drawImage(); renderLegend(); break;
+    case 'pick': setPicking(!state.picking); break;
     case 'view':
       state.view = el.dataset.v;
+      setPicking(false);
+      document.querySelector('[data-ph="pick"]').hidden = state.view === 'mapa';
       el.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el));
-      document.getElementById('ph-canvas-hint').textContent = state.view === 'mapa' ? 'Toca un cap para ver solo sus zonas; tócalo otra vez para verlo todo. Lo gris claro no se pinta.' : 'Toca la foto para añadir un color que falte.';
+      document.getElementById('ph-canvas-hint').textContent = state.view === 'mapa' ? 'Toca un cap para ver solo sus zonas; tócalo otra vez para verlo todo. Lo gris claro no se pinta.' : 'Para añadir un color que falte, pulsa «＋ Añadir color» y toca ese punto de la foto.';
       drawImage(); renderLegend(); break;
     case 'restore':
       if (el.dataset.bg === 'true') { state.includeBg = true; renderPhoto(view); computeRecipes(); }
