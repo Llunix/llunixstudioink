@@ -8,7 +8,7 @@ y la app te dice **qué tintas usar** para cada color, en qué **proporción** (
 
 ## Pantallas
 
-- **Desde foto** (inicio): sube una foto o diseño. La app saca sus colores principales (número ajustable, ignora el fondo)
+- **Desde foto** (inicio): sube una foto o diseño. La app saca sus colores principales (número ajustable, ignora el fondo) y añade los tonos vivos que ocupan poco, para que no se pierdan entre los grandes
   y dibuja **un cap por color** con el relleno dividido por tintas, el % y las gotas de cada una y el color que debería salir.
   Con «Ajustar» se abre esa mezcla en «Crear mezcla». «📍 Dónde va» enseña la foto con solo las zonas de ese cap a color,
   y «Mapa de colores» pinta la imagen con colores planos; tocando un cap de la lista se resaltan sus zonas.

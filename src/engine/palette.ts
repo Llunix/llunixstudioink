@@ -26,8 +26,13 @@ export interface PaletteOptions {
   maxSamples?: number;
   /** Grupos más cercanos que esto (ΔE OKLab ×100) se unen. Por defecto 4. */
   mergeBelow?: number;
-  /** Se descartan colores que ocupan menos que esto (0..1). Por defecto 0.005. */
+  /** Se descartan colores que ocupan menos que esto del diseño, sin fondo (0..1). Por defecto 0.01. */
   minShare?: number;
+  /**
+   * Añade los tonos vivos que ocupan poco (verdes, amarillos… de una acuarela)
+   * aunque se pase del número de colores pedido. Por defecto true.
+   */
+  vivid?: boolean;
 }
 
 /** Generador pseudoaleatorio determinista (mulberry32). */
@@ -104,6 +109,59 @@ export function backgroundModel(border: Lab[]): { lab: Lab; test: (p: Lab) => bo
   };
 }
 
+/** Croma mínimo (OKLab) para considerar un píxel «con color» y no gris. */
+const VIVID_C = 0.05;
+/** Ancho de cada sector de tono, en grados. */
+const HUE_SECTOR = 30;
+/** Parte mínima del diseño que debe ocupar un tono para añadirlo. */
+const VIVID_MIN = 0.003;
+/** Como mucho, cuántos tonos vivos se añaden. */
+const VIVID_MAX = 10;
+
+const chroma = (p: Lab) => Math.hypot(p[1], p[2]);
+const hueOf = (p: Lab) => (Math.atan2(p[2], p[1]) * 180) / Math.PI;
+const hueDiff = (a: number, b: number) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+
+type VGroup = { lab: Lab; n: number; vivid?: boolean };
+function addVividHues(design: Lab[], groups: VGroup[], mergeBelow: number): VGroup[] {
+  const sectors = Math.round(360 / HUE_SECTOR);
+  const bins: Lab[][] = Array.from({ length: sectors }, () => []);
+  for (const p of design) {
+    if (chroma(p) < VIVID_C) continue;
+    bins[Math.floor(((hueOf(p) + 360) % 360) / HUE_SECTOR) % sectors].push(p);
+  }
+  const minN = Math.max(8, design.length * VIVID_MIN);
+  // Candidatos: color medio de cada sector con suficientes píxeles, de más a menos.
+  // Se usa la mitad más saturada de cada sector: en los bordes y veladuras el
+  // tono se mezcla con el gris o el papel, y la media se quedaría apagada.
+  const vividMean = (b: Lab[]) => { const cs = b.map(chroma).sort((x, y) => x - y); const q = quantile(cs, 0.5); return mean(b.filter((p) => chroma(p) >= q)); };
+  const cands = bins.filter((b) => b.length >= minN).map((b) => ({ lab: vividMean(b), n: b.length })).sort((a, b) => b.n - a.n);
+  const out = groups.slice();
+  let added = 0;
+  // ¿Algún color ya elegido representa este tono? (tono cercano y croma parecido, o casi igual).
+  const covered = (c: Lab) => out.some((g) => 100 * Math.sqrt(d2(g.lab, c)) < mergeBelow ||
+    (chroma(g.lab) >= chroma(c) * 0.75 && hueDiff(hueOf(g.lab), hueOf(c)) < 20 && Math.abs(g.lab[0] - c[0]) < 0.12));
+  for (const c of cands) {
+    if (added >= VIVID_MAX) break;
+    if (covered(c.lab)) continue;
+    out.push({ lab: c.lab, n: 0, vivid: true });
+    added++;
+  }
+  if (!added) return groups;
+  // Reparto final: cada píxel al color más cercano; se recalculan medias y partes.
+  const acc = out.map(() => [0, 0, 0, 0]);
+  for (const p of design) {
+    let best = 0, bd = Infinity;
+    for (let c = 0; c < out.length; c++) { const d = d2(p, out[c].lab); if (d < bd) { bd = d; best = c; } }
+    const a = acc[best]; a[0] += p[0]; a[1] += p[1]; a[2] += p[2]; a[3]++;
+  }
+  // Los tonos añadidos conservan el color medio de su sector (si no, los píxeles
+  // de transición los arrastran hacia el gris); los demás se recalculan.
+  return out
+    .map((g, c) => ({ ...g, lab: c >= groups.length || !acc[c][3] ? g.lab : [acc[c][0] / acc[c][3], acc[c][1] / acc[c][3], acc[c][2] / acc[c][3]] as Lab, n: acc[c][3] }))
+    .filter((g) => g.n > 0);
+}
+
 function d2(a: Lab, b: Lab): number {
   return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
 }
@@ -163,7 +221,8 @@ export function extractPalette(
   const k = Math.min(16, Math.max(2, Math.round(options.colors ?? 6)));
   const maxSamples = options.maxSamples ?? 40000;
   const mergeBelow = options.mergeBelow ?? 4;
-  const minShare = options.minShare ?? 0.005;
+  const minShare = options.minShare ?? 0.01;
+  const vivid = options.vivid ?? true;
 
   // 1) Muestra regular de píxeles opacos, recordando cuáles están en el borde.
   const total = width * height;
@@ -194,7 +253,7 @@ export function extractPalette(
   //    (criterio de Ward) hasta quedarnos con los pedidos. Así un color pequeño
   //    pero distinto (un acento, el contorno) no se pierde dentro de uno grande.
   const rand = rng(12345);
-  type Group = { lab: Lab; n: number };
+  type Group = { lab: Lab; n: number; vivid?: boolean };
   let groups: Group[] = [];
   if (design.length) {
     const k0 = Math.min(design.length, Math.max(k * 3, 12), 36);
@@ -234,11 +293,21 @@ export function extractPalette(
     groups.splice(bj, 1);
   }
 
+  // 5) Tonos vivos minoritarios. Con pocos colores, la unión por área se come
+  //    los tonos pequeños pero saturados (las escamas arcoíris de una acuarela
+  //    acaban dentro de los grises). Se reparte el círculo de tonos en sectores y,
+  //    si un sector tiene bastantes píxeles con color y ningún color de la paleta
+  //    lo representa, se añade su color medio.
+  if (vivid && design.length) groups = addVividHues(design, groups, mergeBelow);
+
+  const minVividN = Math.max(8, design.length * VIVID_MIN * 0.5);
   const out = groups.map((g) => ({ ...g, isBackground: false }));
-  if (bg) out.push({ ...bg, isBackground: true });
+  if (bg) out.push({ ...bg, isBackground: true, vivid: false });
   return out
-    .map((g) => ({ hex: oklabToHex(g.lab), lab: g.lab, share: g.n / pts.length, isBackground: g.isBackground }))
-    .filter((c) => c.share >= minShare || c.isBackground)
+    .map((g) => ({ hex: oklabToHex(g.lab), lab: g.lab, share: g.n / pts.length, isBackground: g.isBackground, vivid: !!g.vivid }))
+    // El mínimo se mide sobre el diseño (sin fondo): en una foto con mucho papel
+    // alrededor, un color pequeño del dibujo no debe desaparecer por eso.
+    .filter((c) => c.isBackground || c.share * pts.length >= minShare * design.length || (c.vivid && c.share * pts.length >= minVividN))
     .sort((a, b) => b.share - a.share);
 }
 

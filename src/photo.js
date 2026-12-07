@@ -76,6 +76,7 @@ export function renderPhoto(v) {
         <div class="stepper"><button type="button" data-ph="colors" data-d="-1" aria-label="Menos colores">−</button>
           <input type="number" id="ph-colors" min="2" max="12" value="${state.colors}" inputmode="numeric" aria-label="Número de colores">
           <button type="button" data-ph="colors" data-d="1" aria-label="Más colores">＋</button></div>
+        <p class="muted small">Colores principales. Además se añaden los tonos vivos que ocupan poco (verdes, amarillos…).</p>
 
         <label>Máximo de tintas por mezcla</label>
         <div class="seg" role="group" aria-label="Máximo de tintas">${[1, 2, 3].map(n => `<button type="button" data-ph="max" data-n="${n}" aria-pressed="${state.maxInks === n}">${n}</button>`).join('')}</div>
