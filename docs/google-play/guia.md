@@ -32,7 +32,30 @@ Sin él, la app se abre con una barra de navegador arriba.
 4. Subir el `.aab` a **Prueba interna** primero (llega en minutos).
 5. Copiar la huella **SHA-256 de la clave de firma de apps** (Configuración > Integridad de la app) y añadirla al `assetlinks.json`
    junto a la de PWABuilder. Ese archivo va al repositorio `Llunix.github.io` en `.well-known/assetlinks.json`.
-6. Cuentas personales creadas después del 13-11-2023: Google exige **prueba cerrada con 12 testers durante 14 días** antes de producción.
+6. Pasar a producción (ver sección 3b: la cuenta de Jose es personal y de 2026, así que la prueba cerrada es obligatoria).
+
+## 3b. Prueba cerrada obligatoria: 12 testers × 14 días
+
+Cuentas personales creadas después del 13-11-2023: antes de producción hay que hacer una **prueba cerrada con al menos
+12 testers apuntados sin interrupción durante 14 días seguidos**. Si alguien se da de baja y vuelve, sus 14 días empiezan de cero.
+Se aplica a cada app nueva, aunque ya tengas otra en producción.
+
+1. Play Console > Probar y publicar > Pruebas > **Prueba cerrada** > Crear canal (o usar «Alpha»).
+2. Testers: crear una lista de correo con **15 o más cuentas de Gmail** (margen por si alguien falla): compañeros tatuadores,
+   clientes de confianza, amigos y familia. Deben usar en el móvil Android la misma cuenta de Google.
+3. Subir el `.aab` a ese canal, rellenar países (España como mínimo) y enviar a revisión.
+4. Cuando esté aprobado, copiar el **enlace de suscripción** (opt-in) y mandarlo a los testers: abren el enlace, pulsan
+   «Convertirme en tester» y después instalan desde Play.
+5. Durante los 14 días, que la usen de verdad (subir fotos, crear mezclas). Google mira si hubo uso y si hubo feedback.
+   La pantalla ⭐ Pro tiene el enlace «Cuéntanos qué mejorarías» que abre un correo; guarda las respuestas.
+6. Pasados los 14 días: Panel > **Solicitar acceso a producción**. Preguntas (en inglés o español):
+   - Sobre la prueba: cómo reclutaste testers, cuánto la usaron, qué feedback recibiste y cómo.
+   - Sobre la app: público (tatuadores profesionales), qué aporta, instalaciones esperadas el primer año.
+   - Preparación: qué cambiaste gracias al feedback y por qué crees que está lista.
+   Apunta cada cambio que hagamos por comentarios de testers: sirve para esta respuesta.
+7. La revisión suele tardar 7 días o menos. Si hay menos de 12 testers activos, Google pide seguir probando.
+
+Calendario realista: semana 1 crear app y prueba cerrada, semanas 2-3 los 14 días, semana 4 revisión → producción.
 
 ## 4. Cuando acabe el acceso anticipado (activar Pro)
 

@@ -32,7 +32,8 @@ export async function renderPro(view) {
     <p>Estamos en una fase gratuita por tiempo limitado${until}. Tienes todas las funciones Pro sin pagar nada y sin registrarte.</p>
     ${founder ? `<div class="founder"><span aria-hidden="true">🏅</span><div><strong>Eres de los primeros</strong><br>
       <span class="small">Cuando empiece Pro, los usuarios del acceso anticipado tendréis un precio especial.</span></div></div>` : ''}
-    <p class="small ea-ask">¿Algo que mejorar? Tu opinión decide qué llega primero.</p>
+    <a class="btn ea-ask" href="mailto:llunixvr@gmail.com?subject=Opini%C3%B3n%20sobre%20Llunix%20Studio%20Ink">💬 Cuéntanos qué mejorarías</a>
+    <p class="small">Tu opinión decide qué llega primero.</p>
   </section>` : hasProSubscription() ? `
   <section class="ea-hero"><div class="ea-badge">⭐ Pro activo</div><h2>Gracias por apoyar Studio Ink</h2></section>` : ''}
 

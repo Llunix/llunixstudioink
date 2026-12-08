@@ -276,7 +276,7 @@ dialog.where { width: min(96vw, 760px); max-height: 94dvh; overflow: auto; }
   border-radius: var(--radius); background: rgba(0,0,0,.28); border: 1px solid rgba(255,214,102,.45);
 }
 .founder > span { font-size: 2rem; }
-.ea-ask { opacity: .85; }
+.ea-ask { margin-top: 12px; background: rgba(0,0,0,.3); border-color: rgba(255,255,255,.25); }
 .plans { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .plan h3 { margin-top: 0; display: flex; align-items: center; gap: 8px; }
 .plan.pro { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
