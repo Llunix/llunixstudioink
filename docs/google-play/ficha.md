@@ -37,7 +37,7 @@ Arte y diseño (alternativa: Herramientas)
 Arte y diseño · Herramientas · Productividad
 
 ## Datos de contacto
-Correo: (el tuyo de contacto, el mismo que en la política de privacidad)
+Correo: llunixvr@gmail.com
 Sitio web: https://llunix.github.io/llunixstudioink/
 
 ## Política de privacidad (URL)
