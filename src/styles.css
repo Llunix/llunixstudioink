@@ -21,6 +21,8 @@ a { color: var(--accent-2); }
   padding: calc(8px + var(--safe-t)) 16px 8px; background: rgba(22, 19, 26, .92); backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
 }
+.topbar .ea-pill { margin-left: auto; }
+@media (min-width: 900px) { .topbar { justify-content: flex-start; gap: 14px; } .topbar .ea-pill { margin-left: 0; } }
 .topbar h1 { font-size: 1.1rem; margin: 0; display: flex; gap: 8px; align-items: center; }
 
 main { max-width: 1100px; margin: 0 auto; padding: 16px; outline: none; }
@@ -30,7 +32,7 @@ h3 { font-size: 1.1rem; margin: 18px 0 8px; }
 .small { font-size: .9rem; }
 
 .tabbar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(2, 1fr);
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(3, 1fr);
   background: var(--surface); border-top: 1px solid var(--line); padding-bottom: var(--safe-b);
 }
 .tabbar a {
@@ -40,7 +42,7 @@ h3 { font-size: 1.1rem; margin: 18px 0 8px; }
 .tabbar a span { font-size: 1.4rem; line-height: 1; }
 .tabbar a[aria-current="page"] { color: var(--accent-2); font-weight: 600; }
 @media (min-width: 900px) {
-  .tabbar { top: 0; bottom: auto; left: auto; right: 72px; background: none; border: 0; grid-template-columns: repeat(2, auto); gap: 4px; padding-top: var(--safe-t); }
+  .tabbar { top: 0; bottom: auto; left: auto; right: 72px; background: none; border: 0; grid-template-columns: repeat(3, auto); gap: 4px; padding-top: var(--safe-t); }
   .tabbar a { flex-direction: row; min-height: 52px; font-size: 1rem; gap: 6px; padding: 8px 14px; }
   .tabbar a span { font-size: 1.1rem; }
   body { padding-bottom: 24px; }
@@ -248,3 +250,41 @@ dialog.where { width: min(96vw, 760px); max-height: 94dvh; overflow: auto; }
 @media (prefers-reduced-motion: reduce) { .cup-card.flash { animation: none; outline: 3px solid var(--accent, #ff5c8a); } }
 .ph-strip::-webkit-scrollbar { display: none; }
 .layout-2 > * { min-width: 0; }
+
+/* ---------- Acceso anticipado y planes ---------- */
+.ea-pill {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; border-radius: 999px;
+  background: linear-gradient(135deg, #7c3aed, var(--accent)); color: #fff; font-size: .85rem; font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+.ea-strip {
+  display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 14px; border-radius: var(--radius);
+  background: linear-gradient(135deg, rgba(124,58,237,.25), rgba(224,69,123,.25)); border: 1px solid rgba(255,143,180,.35);
+  color: var(--text); text-decoration: none; font-size: .95rem;
+}
+.ea-strip b { color: var(--accent-2); }
+.ea-strip .go { margin-left: auto; color: var(--accent-2); font-weight: 600; }
+.ea-hero {
+  text-align: center; padding: 24px 18px; margin-bottom: 16px; border-radius: 20px;
+  background: radial-gradient(circle at 20% 0%, #7c3aed 0, transparent 55%), radial-gradient(circle at 90% 100%, var(--accent) 0, transparent 55%), var(--surface);
+  border: 1px solid var(--line);
+}
+.ea-hero h2 { font-size: 1.7rem; margin: 10px 0 6px; }
+.ea-hero p { margin: 6px auto; max-width: 520px; }
+.ea-badge { display: inline-block; padding: 6px 14px; border-radius: 999px; background: rgba(255,255,255,.14); font-weight: 700; }
+.founder {
+  display: flex; gap: 12px; align-items: center; text-align: left; max-width: 420px; margin: 14px auto 4px; padding: 12px 14px;
+  border-radius: var(--radius); background: rgba(0,0,0,.28); border: 1px solid rgba(255,214,102,.45);
+}
+.founder > span { font-size: 2rem; }
+.ea-ask { opacity: .85; }
+.plans { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.plan h3 { margin-top: 0; display: flex; align-items: center; gap: 8px; }
+.plan.pro { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.plan-price { font-size: 1.8rem; font-weight: 700; margin: 0 0 8px; }
+.plan-price s { font-size: 1rem; color: var(--muted); font-weight: 400; margin-right: 6px; }
+.plan-feats { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+.plan-feats li { display: flex; align-items: center; gap: 10px; }
+.pf-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: var(--surface-2); flex: none; }
+.pf-tag { margin-left: auto; font-size: .72rem; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.pf-tag.on { margin-left: 0; background: var(--good); color: #062; font-weight: 700; }
+.center { text-align: center; }

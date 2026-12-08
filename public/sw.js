@@ -1,7 +1,7 @@
 // Service worker: permite usar la app sin conexión.
 // Estrategia: la página se pide primero a la red (para recibir actualizaciones) y, si falla, se usa la copia guardada.
 // El resto de archivos (JS, CSS, iconos) se sirven desde la caché y se actualizan en segundo plano.
-const CACHE = 'studio-ink-v11';
+const CACHE = 'studio-ink-v12';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png'];
 
 self.addEventListener('install', e => {

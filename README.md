@@ -24,6 +24,13 @@ Ancho del tatuaje en cm (el alto sale de la proporción de la imagen) × lo que 
 5 gotas por cada 10 cm² más un 30 % de margen (se cambia en «Ajustes del cálculo»). Caps: pequeño ≈ 8 gotas, mediano ≈ 15,
 grande ≈ 25 (1 gota ≈ 0,05 ml). Si la mezcla lleva varias tintas, se prepara un mínimo de gotas para respetar la proporción.
 
+## Planes y Google Play
+
+- `src/plan.js`: planes Gratis / Pro. Ahora mismo **acceso anticipado** (`earlyAccess: true`): todo gratis y desbloqueado, con aviso visual.
+- `src/billing.js`: cobro con Google Play Billing (Digital Goods API) para cuando se active Pro.
+- `public/privacidad.html`: política de privacidad.
+- `docs/google-play/`: guía de publicación y textos de la ficha.
+
 ## Desarrollo
 
 ```bash

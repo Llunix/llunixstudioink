@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "Llunix Studio Ink",
   "short_name": "Studio Ink",
   "description": "Planifica colores y mezclas de tinta de tatuaje. Recetas orientativas.",
@@ -10,9 +11,41 @@
   "background_color": "#16131a",
   "theme_color": "#16131a",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ],
+  "categories": [
+    "productivity",
+    "utilities",
+    "lifestyle"
+  ],
+  "shortcuts": [
+    {
+      "name": "Desde foto",
+      "url": "./#/foto"
+    },
+    {
+      "name": "Crear mezcla",
+      "url": "./#/mezcla"
+    }
   ]
 }

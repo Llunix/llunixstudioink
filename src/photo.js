@@ -5,6 +5,7 @@ import { extractPalette, sampleAt, findRecipes, apportion, labelPixels, hexToOkl
 import { INKS } from './inks.js';
 import { setMix } from './mixer.js';
 import { esc, toast, textOn, matchLabel, DISCLAIMER } from './ui.js';
+import { PLAN, canAnalysePhoto, registerPhotoUse, photosLeft } from './plan.js';
 
 const MAX_SIDE = 800; // se reduce la foto para analizarla rápido en móvil
 
@@ -45,10 +46,19 @@ const saveSettings = () => localStorage.setItem('photo-settings', JSON.stringify
 
 let view;
 
+// Aviso de la fase gratuita (o de las fotos que quedan) encima de la pantalla de inicio.
+function planStrip() {
+  if (state.img) return '';
+  if (PLAN.earlyAccess) return `<a class="ea-strip" href="#/pro"><span aria-hidden="true">✨</span><span><b>Acceso anticipado:</b> todo gratis por tiempo limitado</span><span class="go">Ver →</span></a>`;
+  const left = photosLeft();
+  if (left === Infinity) return '';
+  return `<a class="ea-strip" href="#/pro"><span aria-hidden="true">📷</span><span>Te quedan <b>${left}</b> fotos gratis este mes</span><span class="go">Pro →</span></a>`;
+}
+
 export function renderPhoto(v) {
   view = v;
   const heightCm = state.img ? Math.round(state.widthCm * state.img.height / state.img.width * 10) / 10 : null;
-  view.innerHTML = `<h2>Mezclas desde una foto</h2>${DISCLAIMER}
+  view.innerHTML = `<h2>Mezclas desde una foto</h2>${planStrip()}${DISCLAIMER}
   <div class="layout-2">
     <section class="card">
       <label class="btn primary block photo-pick">📷 ${state.img ? 'Cambiar foto' : 'Subir foto o diseño'}
@@ -407,6 +417,11 @@ function onTap(ev) {
 }
 
 async function loadFile(file) {
+  if (!canAnalysePhoto()) {
+    toast(`Has usado tus ${PLAN.freePhotosPerMonth} fotos gratis de este mes`);
+    location.hash = '#/pro';
+    return;
+  }
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
@@ -420,6 +435,7 @@ async function loadFile(file) {
     state.img = { data: ctx.getImageData(0, 0, w, h).data, width: w, height: h };
     state.name = file.name;
     state.manual = []; state.removed = new Set();
+    registerPhotoUse();
     analyse();
   } catch {
     toast('No se ha podido abrir la imagen');
